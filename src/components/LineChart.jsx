@@ -12,7 +12,7 @@ export default function LineChart({
   const [hoverIndex, setHoverIndex] = useState(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
   const [width, setWidth] = useState(600);
-  const height = 300;
+  const height = width < 420 ? 235 : 300;
 
   // Handle responsive resizing
   useEffect(() => {
@@ -36,8 +36,9 @@ export default function LineChart({
     );
   }
 
-  const margin = { top: 20, right: 30, bottom: 40, left: 65 };
-  const chartWidth = width - margin.left - margin.right;
+  const narrow = width < 420;
+  const margin = { top: 20, right: narrow ? 24 : 30, bottom: 40, left: narrow ? 52 : 65 };
+  const chartWidth = Math.max(1, width - margin.left - margin.right);
   const chartHeight = height - margin.top - margin.bottom;
 
   // Find min and max across all keys to scale Y axis
@@ -46,15 +47,17 @@ export default function LineChart({
 
   data.forEach((d) => {
     keys.forEach((key) => {
-      const val = d[key] ?? 0;
+      const val = d[key];
+      if (!Number.isFinite(val)) return;
       if (val < yMin) yMin = val;
       if (val > yMax) yMax = val;
     });
   });
 
   // Add a buffer to Y limits
+  if (!Number.isFinite(yMin)) [yMin, yMax] = [0, 0];
   const yRange = yMax - yMin;
-  const buffer = yRange === 0 ? 10 : yRange * 0.1;
+  const buffer = yRange === 0 ? (type === 'percentage' ? 0.01 : 10) : yRange * 0.1;
   yMin = yMin - buffer;
   yMax = yMax + buffer;
 
@@ -85,12 +88,14 @@ export default function LineChart({
 
   // Generate paths for each key
   const paths = keys.map((key) => {
-    return data.map((d, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(d[key] ?? 0)}`).join(' ');
+    return data.map((d, i) => Number.isFinite(d[key])
+      ? `${i === 0 || !Number.isFinite(data[i - 1][key]) ? 'M' : 'L'} ${getX(i)} ${getY(d[key])}`
+      : '').join(' ');
   });
 
   // Generate area paths for the first key (primary area, standard for portfolio value)
   const primaryKey = keys[0];
-  const areaPath = data.length > 0 ? 
+  const areaPath = data.length > 0 && data.every(point => Number.isFinite(point[primaryKey])) ?
     `${data.map((d, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(d[primaryKey] ?? 0)}`).join(' ')} ` +
     `L ${getX(data.length - 1)} ${margin.top + chartHeight} L ${getX(0)} ${margin.top + chartHeight} Z` : '';
 
@@ -105,7 +110,7 @@ export default function LineChart({
   // Generate X axis tick labels (4 ticks)
   const xTicks = [];
   const xTickIndices = [];
-  const xTickCount = 4;
+  const xTickCount = narrow ? 3 : 4;
   if (data.length >= xTickCount) {
     for (let i = 0; i < xTickCount; i++) {
       const idx = Math.floor((i / (xTickCount - 1)) * (data.length - 1));
@@ -234,7 +239,8 @@ export default function LineChart({
         {/* Interactive Hover Dots */}
         {hoverIndex !== null && keys.map((key) => {
           const color = colors[key] || 'var(--color-primary)';
-          const val = hoverItem[key] ?? 0;
+          const val = hoverItem?.[key];
+          if (!Number.isFinite(val)) return null;
           return (
             <circle 
               key={key} 
@@ -266,7 +272,7 @@ export default function LineChart({
         <div 
           className="svg-chart-tooltip animate-fade-in"
           style={{ 
-            left: `${Math.min(tooltipPos.x, width - 200)}px`, 
+            left: `${Math.max(0, Math.min(tooltipPos.x, width - 200))}px`,
             top: `${Math.max(10, tooltipPos.y)}px`
           }}
         >
@@ -276,7 +282,7 @@ export default function LineChart({
           {keys.map((key) => {
             const color = colors[key] || 'var(--color-primary)';
             const label = labels[key] || key;
-            const val = hoverItem[key] ?? 0;
+            const val = hoverItem[key];
             return (
               <div key={key} className="tooltip-row">
                 <span className="tooltip-label">
@@ -284,7 +290,7 @@ export default function LineChart({
                   {label}:
                 </span>
                 <span style={{ fontWeight: '600' }}>
-                  {formatVal(val)}
+                  {Number.isFinite(val) ? formatVal(val) : '—'}
                 </span>
               </div>
             );

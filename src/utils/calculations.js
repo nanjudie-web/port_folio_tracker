@@ -38,9 +38,7 @@ function solveIRR(timedFlows) {
   }
   
   if (f_low * f_high > 0) {
-    const totalInvested = timedFlows.filter(flow => flow.amount < 0).reduce((sum, flow) => sum - flow.amount, 0);
-    const finalValue = timedFlows[timedFlows.length - 1].amount;
-    return totalInvested > 0 ? (finalValue - totalInvested) / totalInvested : 0;
+    return null;
   }
   
   const tolerance = 1e-7;
@@ -71,7 +69,7 @@ function solveIRR(timedFlows) {
  * Cash flows are represented as { date: Date, amount: number }
  * where amount is negative for outflows (buying/depositing) and positive for inflows (selling/value).
  */
-export function calculateMWR(cashFlows, finalValue, finalDateStr) {
+export function calculateMWR(cashFlows, finalValue, finalDateStr, { annualized = false } = {}) {
   if (cashFlows.length === 0) return 0;
   
   // Format cash flows for IRR calculation
@@ -80,7 +78,7 @@ export function calculateMWR(cashFlows, finalValue, finalDateStr) {
   const flows = cashFlows.map(cf => ({
     date: new Date(cf.date),
     amount: cf.amount // negative for deposit/outflow, positive for withdraw/inflow
-  }));
+  })).sort((a, b) => a.date - b.date);
   
   // Add terminal value of portfolio as a positive inflow
   flows.push({
@@ -101,10 +99,11 @@ export function calculateMWR(cashFlows, finalValue, finalDateStr) {
   });
 
   const periodicIRR = solveIRR(timedFlows);
+  if (periodicIRR === null) return null;
   const T = durationDays / 365.25;
 
-  // If the total period is less than 1 year, we show the absolute periodic return directly
-  if (T < 1.0) {
+  // Period and annualized figures are displayed separately.
+  if (!annualized) {
     return periodicIRR;
   }
   
@@ -126,14 +125,14 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
   const startDate = sortedTransactions.length > 0 ? sortedTransactions[0].date : '2024-01-01';
   
   const priceDates = Object.keys(historicalPrices).sort();
-  const endDate = priceDates.length > 0 ? priceDates[priceDates.length - 1] : '2026-06-07';
+  const endDate = [priceDates.at(-1), sortedTransactions.at(-1)?.date].filter(Boolean).sort().at(-1) || startDate;
   
   const dates = [];
   const start = new Date(startDate);
   const end = new Date(endDate);
   while (start <= end) {
     dates.push(start.toISOString().split('T')[0]);
-    start.setDate(start.getDate() + 1);
+    start.setUTCDate(start.getUTCDate() + 1);
   }
 
   let cash = 0;
@@ -272,7 +271,7 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
   }
 
   // Calculate daily returns for TWR compounding
-  // Daily return r_t = (V_t - C_t - V_t-1) / V_t-1 using EOD cash flow convention to prevent return dilution
+  // Treat contributions as available at the start of the day and withdrawals at the end.
   const twrFactors = [];
   
   // Do the same for benchmarks
@@ -290,9 +289,11 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
     
     // TWR return for the day
     let dailyReturn = 0;
-    if (!current.hasUnpricedHoldings && prev.totalValue > 0) {
-      dailyReturn = (current.totalValue - netCF - prev.totalValue) / prev.totalValue;
+    const capital = prev.totalValue + Math.max(netCF, 0);
+    if (!current.hasUnpricedHoldings && !prev.hasUnpricedHoldings && capital > 0) {
+      dailyReturn = (current.totalValue + Math.max(-netCF, 0)) / capital - 1;
     }
+    current.dailyReturn = current.hasUnpricedHoldings || prev.hasUnpricedHoldings ? null : dailyReturn;
 
     // The first fully priced portfolio snapshot is the TWR baseline. This avoids
     // turning unavailable price data at an initial trade into a -100% return.

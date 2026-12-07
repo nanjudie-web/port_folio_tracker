@@ -71,6 +71,7 @@ export async function fetchYahooFinanceData(symbol) {
     return {
       symbol: cleanSymbol,
       name,
+      currency: meta.currency,
       latestPrice: parseFloat(latestPrice.toFixed(4)) || parseFloat(lastValidPrice.toFixed(4)) || 0,
       prices
     };

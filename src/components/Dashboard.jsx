@@ -13,10 +13,15 @@ import {
   ,Filter
 } from 'lucide-react';
 import LineChart from './LineChart';
-import DonutChart from './DonutChart';
-import { calculateHoldingsPerformance, calculateMWRSeries } from '../utils/calculations';
+import AIChatPanel from './AIChatPanel';
+import PortfolioOverview from './PortfolioOverview';
+import { calculateFxBreakdown, summarizeFxReturns } from '../utils/fxBreakdown';
+import { calculateHoldingsPerformance } from '../utils/calculations';
+import { periodReturn } from '../utils/periodReturns';
 
 export default function Dashboard({ 
+  masked = false,
+  onToggleMask,
   portfolioData, 
   transactions,
   mwr, 
@@ -27,6 +32,11 @@ export default function Dashboard({
   connectedSheetUrl,
   syncGoogleSheet,
   disconnectGoogleSheet,
+  fixedSheet = false,
+  renderNavEditor,
+  category = 'ทั้งหมด',
+  marketQuotes,
+  manualNav = {},
   isSheetSyncing,
   sheetSyncError,
   lastSynced,
@@ -43,8 +53,6 @@ export default function Dashboard({
   const [newBenchmarkSymbol, setNewBenchmarkSymbol] = useState('');
   const [benchmarkAddStatus, setBenchmarkAddStatus] = useState('');
 
-  // Allocation/Profit-Loss Toggle State
-  const [allocationMode, setAllocationMode] = useState('ALLOCATION'); // ALLOCATION or PROFIT_LOSS
 
   // Sorting State for table
   const [sortCol, setSortCol] = useState('VALUE'); // SYMBOL, VALUE, 1D_GAIN, GAIN, TOTAL_GAIN
@@ -71,25 +79,23 @@ export default function Dashboard({
 
 
   // Currency conversion scaling
-  const thbScale = currency === 'THB' ? thbRate : 1;
+  const thbScale = fixedSheet ? (currency === 'THB' ? 1 : 1 / thbRate) : (currency === 'THB' ? thbRate : 1);
 
   // Formatting helpers
-  const formatCur = (val) => {
-    const converted = val * thbScale;
-    return new Intl.NumberFormat('en-US', { 
-      style: 'currency', 
-      currency: currency, 
-      maximumFractionDigits: 0 
-    }).format(converted);
-  };
+  const currencyFormatter = useMemo(() => new Intl.NumberFormat('en-US', {
+    style: 'currency', currency, maximumFractionDigits: 0,
+  }), [currency]);
+  const formatCur = val => masked ? '••••••' : currencyFormatter.format(val * thbScale);
 
   const formatPct = (val) => {
+    if (!Number.isFinite(val)) return '—';
     const sign = val >= 0 ? '+' : '';
     return sign + (val * 100).toFixed(2) + '%';
   };
 
   // 1. Calculate 1D Gain/Loss
   const latestSnap = history[history.length - 1];
+  const valuationIncomplete = fixedSheet && Boolean(latestSnap?.hasUnpricedHoldings);
   const yesterdaySnap = history.length > 1 ? history[history.length - 2] : null;
   
   const { oneDGain, oneDGainPct, isOneDGainPositive } = useMemo(() => {
@@ -122,8 +128,9 @@ export default function Dashboard({
     return pricesObj;
   }, [latestSnap]);
 
+  const allHoldingsPerformance = useMemo(() => calculateHoldingsPerformance(transactions, currentPrices), [transactions, currentPrices]);
   const holdingsPerformance = useMemo(() => {
-    const perf = calculateHoldingsPerformance(transactions, currentPrices);
+    const perf = allHoldingsPerformance.filter(holding => holding.sharesOwned > 0);
     if (!latestSnap) return perf;
     
     return perf.map(hold => {
@@ -152,7 +159,17 @@ export default function Dashboard({
         oneDGainPct: stock1DGainPct
       };
     });
-  }, [transactions, currentPrices, latestSnap, yesterdaySnap]);
+  }, [transactions, allHoldingsPerformance, latestSnap, yesterdaySnap]);
+
+  const pricedHoldings = holdingsPerformance.filter(holding => holding.currentPrice > 0);
+  const realizedGain = allHoldingsPerformance.reduce((total, holding) => total + holding.realizedGain + holding.dividends, 0);
+  const pricedUnrealizedGain = pricedHoldings.reduce((total, holding) => total + holding.unrealizedGain, 0);
+  const overviewGain = realizedGain + pricedUnrealizedGain;
+  const hasValuation = pricedHoldings.length > 0 || currentCash > 0;
+  const hasManualNav = pricedHoldings.some(holding => manualNav[holding.symbol]);
+  const fxBreakdown = useMemo(() => calculateFxBreakdown(transactions, holdingsPerformance, marketQuotes ?? {}, latestSnap?.date),
+    [transactions, holdingsPerformance, marketQuotes, latestSnap]);
+  const fxReturns = useMemo(() => summarizeFxReturns(fxBreakdown), [fxBreakdown]);
 
   // Calculate portfolio-level Unrealized Gain / Loss
   const { portfolioUnrealizedGain, portfolioUnrealizedGainPct, isUnrealizedGainPositive } = useMemo(() => {
@@ -261,62 +278,24 @@ export default function Dashboard({
     return filteredHoldings.slice(start, start + ledgerPageSize);
   }, [filteredHoldings, ledgerPage, ledgerPageCount, ledgerPageSize]);
 
-  // 3. Generate Line Chart data series dynamically based on TWR, MWR, SR
-  const isBenchmarkLoaded = useMemo(() => {
-    return latestSnap && latestSnap.benchmarks && latestSnap.benchmarks[selectedBenchmark] !== undefined;
-  }, [latestSnap, selectedBenchmark]);
-
-  const chartData = useMemo(() => {
-    if (!isBenchmarkLoaded) {
-      return history.map(h => ({
-        date: h.date,
-        portfolioReturn: calcMethod === 'TWR' ? h.twr : h.simpleReturn,
-        benchmarkReturn: 0
-      }));
-    }
-
-    if (calcMethod === 'TWR') {
-      return history.map(h => ({
-        date: h.date,
-        portfolioReturn: h.twr,
-        benchmarkReturn: h.benchmarkTWR[selectedBenchmark] || 0
-      }));
-    } else if (calcMethod === 'SR') {
-      return history.map(h => ({
-        date: h.date,
-        portfolioReturn: h.simpleReturn,
-        benchmarkReturn: h.benchmarkSimpleReturn[selectedBenchmark] || 0
-      }));
-    } else {
-      // MWR cumulative de-annualized timelines
-      return calculateMWRSeries(history, cashFlows, selectedBenchmark);
-    }
-  }, [history, cashFlows, calcMethod, selectedBenchmark, isBenchmarkLoaded]);
-
+  // Use the same period calculation as the Performance page.
   const visibleChartData = useMemo(() => {
-    if (timeRange === 'ALL' || chartData.length === 0) return chartData;
-    const days = { '1M': 31, '3M': 92, '6M': 183, '1Y': 365 }[timeRange];
-    const latest = new Date(chartData[chartData.length - 1].date);
-    const cutoff = new Date(latest);
-    cutoff.setDate(cutoff.getDate() - days);
-    return chartData.filter(point => new Date(point.date) >= cutoff);
-  }, [chartData, timeRange]);
-
-  // 4. Prepare data for allocation Donut Chart
-  const allocationDonutData = useMemo(() => {
-    const alloc = holdingsPerformance.map(h => ({
-      label: h.symbol,
-      value: h.currentValue
-    }));
-    
-    if (currentCash > 0) {
-      alloc.push({
-        label: 'Cash',
-        value: currentCash
-      });
+    const end = history.at(-1)?.date;
+    if (!end) return [];
+    const cutoff = new Date(end);
+    if (timeRange !== 'ALL') {
+      cutoff.setUTCDate(cutoff.getUTCDate() - { '1M': 31, '3M': 92, '6M': 183, '1Y': 365 }[timeRange]);
     }
-    return alloc;
-  }, [holdingsPerformance, currentCash]);
+    const start = timeRange === 'ALL' ? history[0].date : cutoff.toISOString().slice(0, 10);
+    return history.filter(point => point.date >= start).map(({ date }) => ({
+      date,
+      portfolioReturn: periodReturn(history, cashFlows, start, date, calcMethod),
+      benchmarkReturn: periodReturn(history, cashFlows, start, date, calcMethod, selectedBenchmark),
+    }));
+  }, [history, cashFlows, calcMethod, selectedBenchmark, timeRange]);
+
+  const hasChartData = visibleChartData.some(point =>
+    Number.isFinite(point.portfolioReturn) || Number.isFinite(point.benchmarkReturn));
 
   // 5. Add custom benchmark handler
   const handleAddCustomBenchmark = async (e) => {
@@ -344,12 +323,6 @@ export default function Dashboard({
     }
   };
 
-  // Find max absolute gain/loss for scaling the profit/loss horizontal bar chart
-  const maxAbsGain = useMemo(() => {
-    if (holdingsPerformance.length === 0) return 100;
-    const values = holdingsPerformance.map(p => Math.abs(p.unrealizedGain));
-    return Math.max(...values, 100);
-  }, [holdingsPerformance]);
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
@@ -398,6 +371,11 @@ export default function Dashboard({
         </div>
       </div>
 
+      {fixedSheet && <PortfolioOverview masked={masked} onToggleMask={onToggleMask} portfolio={portfolioData} formatMoney={formatCur} lastSynced={lastSynced}
+        category={category} missing={holdingsPerformance.length - pricedHoldings.length} hasManualNav={hasManualNav}
+        realized={realizedGain} unrealized={pricedUnrealizedGain} twr={twr} mwr={mwr} holdingsCount={holdingsPerformance.length}
+        fxBreakdown={fxBreakdown} />}
+
       {/* Google Sheets Sync Integration Manager */}
       <div className="glass-card" style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {connectedSheetUrl ? (
@@ -408,7 +386,7 @@ export default function Dashboard({
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <h4 style={{ fontSize: '15px', fontWeight: '600' }}>Google Sheet Connected</h4>
+                  <h4 style={{ fontSize: '15px', fontWeight: '600' }}>{fixedSheet ? 'For Track · Dot record' : 'Google Sheet Connected'}</h4>
                   <a href={connectedSheetUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)', display: 'inline-flex', alignItems: 'center' }} title="Open Google Sheet">
                     <ExternalLink size={12} />
                   </a>
@@ -432,14 +410,14 @@ export default function Dashboard({
                 <RefreshCw size={14} className={isSheetSyncing ? 'animate-spin' : ''} style={isSheetSyncing ? { animation: 'spin 1.5s linear infinite' } : {}} />
                 {isSheetSyncing ? 'Syncing...' : 'Sync Now'}
               </button>
-              <button 
+              {!fixedSheet && <button
                 onClick={disconnectGoogleSheet}
                 className="btn btn-secondary"
                 style={{ padding: '8px 12px', color: 'var(--color-error)', borderColor: 'rgba(239, 68, 68, 0.2)' }}
                 title="Disconnect Google Sheet"
               >
                 <Trash2 size={14} />
-              </button>
+              </button>}
             </div>
           </div>
         ) : (
@@ -478,7 +456,40 @@ export default function Dashboard({
         )}
       </div>
 
+      {fixedSheet && <div className="info-banner">
+        <Info size={16} />
+        <span>
+          {valuationIncomplete && 'มูลค่าและผลตอบแทนยังไม่พร้อม เนื่องจากบางสินทรัพย์ไม่มีราคาตลาด '}
+          พอร์ตใช้ต้นทุนและหน่วยหลังแตกพาร์จากชีท คำนวณผลตอบแทนเป็น THB และใช้ FX ในชีทเมื่อมี
+        </span>
+      </div>}
+
       {/* Metrics Cards Grid - 5 Cards including 1D Gain and Total Gain */}
+      {fixedSheet && <div className="allocation-summary portfolio-overview-metrics">
+        <div className="glass-card metric-card">
+          <span className="metric-label">{valuationIncomplete ? 'มูลค่ารวมที่ประเมินได้' : 'มูลค่าพอร์ตรวม'}</span>
+          <span className="metric-value">{hasValuation || !valuationIncomplete ? formatCur(currentValue) : '—'}</span>
+          <span>รวมเงินสด {formatCur(currentCash)}{valuationIncomplete && ` · ขาดราคา ${holdingsPerformance.length - pricedHoldings.length} สินทรัพย์`}</span>
+        </div>
+        <div className="glass-card metric-card">
+          <span className="metric-label">{valuationIncomplete ? 'กำไร / ขาดทุนที่ประเมินได้' : 'กำไร / ขาดทุนภาพรวม'}</span>
+          <span className={`metric-value ${overviewGain >= 0 ? 'change-up' : 'change-down'}`}>{formatCur(overviewGain)}</span>
+          <span>รวมผลที่รับรู้แล้วและกำไร/ขาดทุนของสินทรัพย์ที่มีราคา</span>
+        </div>
+        {[
+          ['จากราคาหุ้น / ETF (USD ไม่รวมค่าเงิน)', fxReturns.priceReturn],
+          ['รวมผลจากค่าเงิน (THB)', fxReturns.returnWithFx],
+        ].map(([label, rate]) => (
+          <div className="glass-card metric-card" key={label}>
+            <span className="metric-label">{label}</span>
+            <span className={`metric-value ${rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : ''}`}>{formatPct(rate)}</span>
+            <small className="overview-fx-caption">{fxReturns.count
+              ? `กำไร/ขาดทุนที่ยังไม่รับรู้ · ${fxReturns.count} สินทรัพย์ USD`
+              : 'ยังไม่มีสินทรัพย์ USD ที่มีข้อมูลครบ'}</small>
+          </div>
+        ))}
+      </div>}
+      {!valuationIncomplete && <>
       <div className="metrics-grid portfolio-metrics">
         {/* Net Portfolio Value */}
         <div className="glass-card metric-card primary">
@@ -496,12 +507,12 @@ export default function Dashboard({
         <div className={`glass-card metric-card ${isOneDGainPositive ? 'success' : 'loss'}`}>
           <span className="metric-label">1D Gain / Loss</span>
           <span className="metric-value" style={{ color: isOneDGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {formatCur(oneDGain)}
+            {hasManualNav ? '—' : formatCur(oneDGain)}
           </span>
           <div className="metric-change" style={{ marginTop: '2px' }}>
             <span className={isOneDGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
               {isOneDGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {formatPct(oneDGainPct)}
+              {hasManualNav ? 'NAV กรอกเองไม่มีราคาย้อนหลังรายวัน' : formatPct(oneDGainPct)}
             </span>
           </div>
         </div>
@@ -557,6 +568,9 @@ export default function Dashboard({
         </div>
       </div>
 
+      {!masked && <AIChatPanel portfolioData={portfolioData} holdings={holdingsPerformance} currency={currency} />}
+
+      </>}
       {/* Middle Section: Integrated Performance TIMELINE COMPARISON CHART */}
       <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         
@@ -663,20 +677,19 @@ export default function Dashboard({
         </div>
 
         {/* Performance Chart Render */}
-        {!isBenchmarkLoaded ? (
+        {!hasChartData ? (
           <div style={{ height: '320px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-            <RefreshCw size={24} className="animate-spin" style={{ animation: 'spin 1.5s linear infinite', marginBottom: '12px' }} />
-            Syncing benchmark price history for {selectedBenchmark}...
+            ยังไม่มีราคาครบสำหรับคำนวณผลตอบแทนในช่วงที่เลือก
           </div>
         ) : (
           <div>
             <div style={{ display: 'flex', gap: '20px', fontSize: '12px', fontWeight: '600', justifyContent: 'flex-end', marginBottom: '8px' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#f4f6f8' }} />
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--chart-portfolio)' }} />
                 Portfolio Return ({calcMethod})
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#7d8592' }} />
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-benchmark)' }} />
                 {selectedBenchmark} Benchmark ({calcMethod})
               </span>
             </div>
@@ -684,7 +697,7 @@ export default function Dashboard({
               <LineChart 
                 data={visibleChartData}
                 keys={['portfolioReturn', 'benchmarkReturn']}
-                colors={{ portfolioReturn: '#f4f6f8', benchmarkReturn: '#7d8592' }}
+                colors={{ portfolioReturn: 'var(--chart-portfolio)', benchmarkReturn: 'var(--color-benchmark)' }}
                 labels={{ portfolioReturn: 'Portfolio Return', benchmarkReturn: `${selectedBenchmark} Return` }}
                 type="percentage"
                 currency={currency}
@@ -695,8 +708,9 @@ export default function Dashboard({
 
       </div>
 
+      {valuationIncomplete && <p role="status">จำนวนหน่วยในตารางมาจากชีท ตัวเลขมูลค่าและกำไรในตารางอาจไม่ครบเมื่อราคาบางรายการยังไม่พร้อม</p>}
       {/* Bottom Section: Holdings Table (Left) & Allocation Widget (Right) */}
-      <div className="dashboard-bottom-grid" style={{ gap: '24px' }}>
+      <div className="dashboard-bottom-grid" style={{ gap: '24px', gridTemplateColumns: 'minmax(0, 1fr)' }}>
         
         {/* Left: Holdings Table with clickable Sorting headers */}
         <div className="glass-card" style={{ display: 'flex', flexDirection: 'column' }}>
@@ -772,22 +786,26 @@ export default function Dashboard({
                   visibleHoldings.map((hold) => {
                     const alloc = currentValue > 0 ? hold.currentValue / currentValue : 0;
                     const isStockGainPositive = hold.unrealizedGain >= 0;
+                    const hasPrice = hold.currentPrice > 0;
                     return (
                       <tr key={hold.symbol}>
                         <td style={{ fontWeight: '700', color: 'var(--color-accent)' }}>{hold.symbol}</td>
-                        <td>{hold.sharesOwned.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
+                        <td>{masked ? '••••••' : hold.sharesOwned.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
                         <td>{formatCur(hold.avgCost)}</td>
-                        <td>{formatCur(hold.currentPrice)}</td>
-                        <td style={{ fontWeight: '600' }}>{formatCur(hold.currentValue)}</td>
+                        <td>{masked ? '••••••' : hold.currentPrice > 0 ? new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 4 }).format(hold.currentPrice * thbScale) : '—'}
+                          {hold.currentPrice > 0 && manualNav[hold.symbol] && <small className="nav-price-hint">NAV · {manualNav[hold.symbol].date}</small>}
+                          {renderNavEditor?.(hold.symbol)}
+                        </td>
+                        <td style={{ fontWeight: '600' }}>{hold.currentPrice > 0 ? formatCur(hold.currentValue) : '—'}</td>
                         
                         {/* 1D Gain Column */}
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column' }}>
                             <span style={{ fontWeight: '700', color: hold.oneDGain >= 0 ? 'var(--color-success)' : 'var(--color-error)' }}>
-                              {formatCur(hold.oneDGain)}
+                              {hold.currentPrice > 0 && !manualNav[hold.symbol] ? formatCur(hold.oneDGain) : '—'}
                             </span>
                             <span style={{ fontSize: '11px', color: hold.oneDGain >= 0 ? 'var(--color-success)' : 'var(--color-error)' }}>
-                              {hold.oneDGain >= 0 ? '+' : ''}{(hold.oneDGainPct * 100).toFixed(2)}%
+                              {hold.currentPrice > 0 && !manualNav[hold.symbol] ? formatPct(hold.oneDGainPct) : ''}
                             </span>
                           </div>
                         </td>
@@ -795,14 +813,14 @@ export default function Dashboard({
                         {/* Unrealized Gain Column */}
                         <td>
                           <span style={{ fontWeight: '700', color: isStockGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
-                            {formatCur(hold.unrealizedGain)}
+                            {hold.sharesOwned === 0 ? formatCur(0) : hasPrice ? formatCur(hold.unrealizedGain) : '—'}
                           </span>
                         </td>
 
                         {/* Total Gain Column */}
                         <td>
                           <span style={{ fontWeight: '700', color: hold.totalGain >= 0 ? 'var(--color-success)' : 'var(--color-error)' }}>
-                            {hold.totalGain >= 0 ? '+' : ''}{(hold.totalGainPct * 100).toFixed(2)}%
+                            {hold.currentPrice > 0 || hold.sharesOwned === 0 ? formatPct(hold.totalGainPct) : '—'}
                           </span>
                         </td>
 
@@ -810,10 +828,10 @@ export default function Dashboard({
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <div style={{ flex: '1', backgroundColor: 'rgba(255, 255, 255, 0.05)', height: '6px', borderRadius: '3px', overflow: 'hidden', minWidth: '40px' }}>
-                              <div style={{ backgroundColor: 'var(--color-primary)', height: '100%', width: `${alloc * 100}%` }} />
+                              {!valuationIncomplete && <div style={{ backgroundColor: 'var(--color-primary)', height: '100%', width: `${alloc * 100}%` }} />}
                             </div>
                             <span style={{ fontSize: '12px', fontWeight: '600', width: '35px', textAlign: 'right' }}>
-                              {((hold.currentValue / currentValue) * 100).toFixed(0)}%
+                              {valuationIncomplete ? '—' : `${(alloc * 100).toFixed(0)}%`}
                             </span>
                           </div>
                         </td>
@@ -840,10 +858,10 @@ export default function Dashboard({
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <div style={{ flex: '1', backgroundColor: 'rgba(255, 255, 255, 0.05)', height: '6px', borderRadius: '3px', overflow: 'hidden', minWidth: '40px' }}>
-                          <div style={{ backgroundColor: 'var(--text-secondary)', height: '100%', width: `${(currentCash / currentValue) * 100}%` }} />
+                          {!valuationIncomplete && <div style={{ backgroundColor: 'var(--text-secondary)', height: '100%', width: `${(currentCash / currentValue) * 100}%` }} />}
                         </div>
                         <span style={{ fontSize: '12px', fontWeight: '600', width: '35px', textAlign: 'right' }}>
-                          {((currentCash / currentValue) * 100).toFixed(0)}%
+                          {valuationIncomplete ? '—' : formatPct(currentCash / currentValue)}
                         </span>
                       </div>
                     </td>
@@ -858,91 +876,6 @@ export default function Dashboard({
               <button type="button" disabled={ledgerPage >= ledgerPageCount} onClick={() => setLedgerPage(page => page + 1)}>›</button>
             </div>
           </div>
-        </div>
-
-        {/* Right: Allocation / Profit-Loss Visual Widget */}
-        <div className="glass-card" style={{ display: 'flex', flexDirection: 'column' }}>
-          
-          {/* Widget Header Toggle */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px', marginBottom: '16px' }}>
-            <span style={{ fontSize: '15px', fontWeight: '700' }}>Visual Portfolio</span>
-            <div style={{ display: 'flex', backgroundColor: 'rgba(255, 255, 255, 0.02)', padding: '2px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
-              <button 
-                onClick={() => setAllocationMode('ALLOCATION')}
-                className="btn"
-                style={{ padding: '4px 10px', fontSize: '11px', borderRadius: '4px', backgroundColor: allocationMode === 'ALLOCATION' ? 'var(--color-primary)' : 'transparent', color: allocationMode === 'ALLOCATION' ? '#fff' : 'var(--text-secondary)' }}
-              >
-                Allocation
-              </button>
-              <button 
-                onClick={() => setAllocationMode('PROFIT_LOSS')}
-                className="btn"
-                style={{ padding: '4px 10px', fontSize: '11px', borderRadius: '4px', backgroundColor: allocationMode === 'PROFIT_LOSS' ? 'var(--color-primary)' : 'transparent', color: allocationMode === 'PROFIT_LOSS' ? '#fff' : 'var(--text-secondary)' }}
-              >
-                Gains / Losses
-              </button>
-            </div>
-          </div>
-
-          {/* Widget Chart Content - Auto height to let legends and bar charts expand naturally without scrollbars */}
-          <div style={{ display: 'flex', width: '100%', height: 'auto', minHeight: '240px' }}>
-            {allocationMode === 'ALLOCATION' ? (
-              <div style={{ width: '100%' }}>
-                <DonutChart data={allocationDonutData} currency={currency} thbRate={thbRate} />
-              </div>
-            ) : (
-              // Profit/Loss mode: SVG horizontal bar chart (displays all items without scrollbar)
-              <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '14px', padding: '10px 0' }}>
-                {holdingsPerformance.length > 0 ? (
-                  holdingsPerformance.map((item) => {
-                    const isPos = item.unrealizedGain >= 0;
-                    const absRatio = Math.abs(item.unrealizedGain) / maxAbsGain;
-                    const barWidth = Math.max(absRatio * 45, 3); // min width 3% for visibility
-                    
-                    return (
-                      <div key={item.symbol + '-bar'} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px' }}>
-                          <span style={{ fontWeight: '700' }}>{item.symbol}</span>
-                          <span style={{ fontWeight: '600', color: isPos ? 'var(--color-success)' : 'var(--color-error)' }}>
-                            {formatCur(item.unrealizedGain)} ({isPos ? '+' : ''}{(item.unrealizedGainPct * 100).toFixed(1)}%)
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', width: '100%', height: '22px', backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: '4px', overflow: 'hidden', border: '1px solid var(--border-color)', position: 'relative' }}>
-                          <div style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', width: '1px', backgroundColor: 'rgba(255,255,255,0.1)' }} />
-                          
-                          {isPos ? (
-                            <div style={{
-                              position: 'absolute',
-                              left: '50%',
-                              width: `${barWidth}%`,
-                              height: '100%',
-                              backgroundColor: 'rgba(16, 185, 129, 0.4)',
-                              borderLeft: '2px solid var(--color-success)'
-                            }} />
-                          ) : (
-                            <div style={{
-                              position: 'absolute',
-                              right: '50%',
-                              width: `${barWidth}%`,
-                              height: '100%',
-                              backgroundColor: 'rgba(239, 68, 68, 0.4)',
-                              borderRight: '2px solid var(--color-error)',
-                              left: `${50 - barWidth}%`
-                            }} />
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div style={{ color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center', margin: 'auto' }}>
-                    No stock data to display.
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
         </div>
 
       </div>
@@ -965,7 +898,7 @@ export default function Dashboard({
             {formatCur(currentDividends)}
           </span>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-            Yield on Cost: {currentInvested > 0 ? formatPct(currentDividends / currentInvested) : '0.00%'}
+            Yield on Cost: {formatPct(currentInvested > 0 ? currentDividends / currentInvested : 0)}
           </div>
         </div>
       </div>

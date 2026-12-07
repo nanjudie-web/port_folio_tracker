@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export default function DonutChart({ data = [], currency = 'USD', thbRate = 36.50 }) {
+export default function DonutChart({ data = [], currency = 'USD', thbRate = 36.50, valueScale, masked }) {
   const [hoveredIdx, setHoveredIdx] = useState(null);
 
   // Filter out zero values
@@ -17,10 +17,10 @@ export default function DonutChart({ data = [], currency = 'USD', thbRate = 36.5
 
   // Curated premium HSL colors for asset sections
   const colors = [
-    'hsl(239, 84%, 67%)', // Indigo
+    '#3465a0',
     'hsl(187, 92%, 45%)', // Cyan
     'hsl(162, 72%, 48%)', // Emerald Green
-    'hsl(271, 81%, 70%)', // Purple
+    '#8a9cb0',
     'hsl(37, 90%, 55%)',  // Gold/Amber
     'hsl(343, 80%, 60%)',  // Pink/Rose
     'hsl(200, 80%, 50%)',  // Sky Blue
@@ -34,7 +34,8 @@ export default function DonutChart({ data = [], currency = 'USD', thbRate = 36.5
 
   // Format currency dynamically based on active code and exchange rate
   const formatCur = (val) => {
-    const scale = currency === 'THB' ? thbRate : 1;
+    if (masked) return '••••••';
+    const scale = valueScale ?? (currency === 'THB' ? thbRate : 1);
     return new Intl.NumberFormat('en-US', { 
       style: 'currency', 
       currency: currency, 

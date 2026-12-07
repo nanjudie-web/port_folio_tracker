@@ -6,19 +6,47 @@ import {
   Zap,
   Loader2,
   AlertTriangle,
-  Database
+  Database,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
-import { INITIAL_TRANSACTIONS } from './utils/mockData';
-import { calculateDailyPortfolio, calculateMWR } from './utils/calculations';
+import { calculateDailyPortfolio } from './utils/calculations';
 import { fetchYahooFinanceData } from './utils/yahooFinance';
 import { fetchExchangeRate } from './utils/currency';
-import { fetchAndParseGoogleSheet } from './utils/googleSheets';
+import { DOT_URL, fetchDotRecord, toPortfolioTransaction } from './utils/dotRecord';
 import Dashboard from './components/Dashboard';
-import TransactionList from './components/TransactionList';
-import BenchmarkCompare from './components/BenchmarkCompare';
+import DotRecord from './components/DotRecord';
+import Performance from './components/Performance';
+import Allocation from './components/Allocation';
+import ManualNav from './components/ManualNav';
+import { applyManualNav, NAV_KEY } from './utils/manualNav';
+import { periodReturn } from './utils/periodReturns';
+
+const categories = ['ทั้งหมด', 'หุ้น', 'กองทุน / ETF'];
+const assetInCategory = (asset, category) => ['หุ้น', 'กองทุน', 'ETF'].includes(asset) &&
+  (category === 'ทั้งหมด' || (category === 'กองทุน / ETF' ? ['กองทุน', 'ETF'].includes(asset) : asset === category));
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
+  function navigate(tab) {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
+    window.scrollTo(0, 0);
+  }
+  const [masked, setMasked] = useState(() => localStorage.getItem('portfolio_hide_values') === 'true');
+  function toggleMask() {
+    const next = !masked;
+    setMasked(next);
+    localStorage.setItem('portfolio_hide_values', String(next));
+  }
+  const [manualNav, setManualNav] = useState(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(NAV_KEY));
+      return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    }
+    catch { return {}; }
+  });
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok' }).format(new Date());
   
   // 1. Core State
   // State for live market prices of holdings and benchmarks.
@@ -30,15 +58,13 @@ export default function App() {
   const [currency, setCurrency] = useState('THB');
   const [thbRate, setThbRate] = useState(36.50);
 
-  // Google Sheets connected URL and Sync Status
-  const [connectedSheetUrl, setConnectedSheetUrl] = useState(() => {
-    return localStorage.getItem('apexport_connected_sheet_url') || '';
-  });
-  const [lastSynced, setLastSynced] = useState(() => {
-    return localStorage.getItem('apexport_last_synced') || '';
-  });
-  const [isSheetSyncing, setIsSheetSyncing] = useState(false);
+  const [snapshot, setSnapshot] = useState(null);
+  const [category, setCategory] = useState('ทั้งหมด');
+  const [lastSynced, setLastSynced] = useState('');
+  const [isSheetSyncing, setIsSheetSyncing] = useState(true);
   const [sheetSyncError, setSheetSyncError] = useState('');
+  const [refreshCount, setRefreshCount] = useState(0);
+  const connectedSheetUrl = DOT_URL;
 
   // Benchmarks list
   const [benchmarksList, setBenchmarksList] = useState([
@@ -47,80 +73,51 @@ export default function App() {
     { symbol: 'SPMO', name: 'Invesco S&P 500 Momentum ETF (SPMO)', desc: 'US Large Cap Momentum' }
   ]);
 
-  // Initialize transactions from localStorage or default list
-  const [transactions, setTransactions] = useState(() => {
-    const saved = localStorage.getItem('apexport_transactions');
-    if (!saved) return INITIAL_TRANSACTIONS;
-    try {
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed : INITIAL_TRANSACTIONS;
-    } catch {
-      localStorage.removeItem('apexport_transactions');
-      return INITIAL_TRANSACTIONS;
-    }
-  });
-
-  // 2. Google Sheets sync function
-  const syncGoogleSheet = async (url) => {
-    setIsSheetSyncing(true);
+  function syncGoogleSheet() {
     setSheetSyncError('');
-    try {
-      const parsedTransactions = await fetchAndParseGoogleSheet(url);
-      
-      setTransactions(parsedTransactions);
-      localStorage.setItem('apexport_transactions', JSON.stringify(parsedTransactions));
-      
-      const nowStr = new Date().toLocaleString('th-TH', { 
-        day: 'numeric', month: 'short', year: 'numeric', 
-        hour: '2-digit', minute: '2-digit' 
-      });
-      setLastSynced(nowStr);
-      localStorage.setItem('apexport_last_synced', nowStr);
-      localStorage.setItem('apexport_connected_sheet_url', url);
-      setConnectedSheetUrl(url);
-    } catch (err) {
-      console.error('Sync error:', err);
-      setSheetSyncError(`Sync failed: ${err.message}`);
-    } finally {
-      setIsSheetSyncing(false);
-    }
-  };
+    setIsSheetSyncing(true);
+    setRefreshCount(count => count + 1);
+  }
 
-  const disconnectGoogleSheet = () => {
-    setConnectedSheetUrl('');
-    setLastSynced('');
-    localStorage.removeItem('apexport_connected_sheet_url');
-    localStorage.removeItem('apexport_last_synced');
-    setTransactions(INITIAL_TRANSACTIONS);
-    localStorage.setItem('apexport_transactions', JSON.stringify(INITIAL_TRANSACTIONS));
-    setCustomAssets({});
-  };
-
-  // 3. Load USD/THB exchange rate & Trigger initial Google Sheet sync on mount
   useEffect(() => {
-    const loadData = async () => {
-      // Fetch exchange rate
-      const rate = await fetchExchangeRate();
-      setThbRate(rate);
+    const controller = new AbortController();
+    fetchDotRecord({ signal: controller.signal }).then(data => {
+      if (controller.signal.aborted) return;
+      setSnapshot(data);
+      setLastSynced(new Date().toLocaleString('th-TH'));
+    }).catch(error => {
+      if (!controller.signal.aborted) setSheetSyncError(error.message);
+    }).finally(() => {
+      if (!controller.signal.aborted) setIsSheetSyncing(false);
+    });
+    return () => controller.abort();
+  }, [refreshCount]);
 
-      // Auto-sync Google Sheet if connected
-      const savedSheet = localStorage.getItem('apexport_connected_sheet_url');
-      if (savedSheet) {
-        syncGoogleSheet(savedSheet);
-      }
-    };
-    loadData();
+  useEffect(() => {
+    let active = true;
+    fetchExchangeRate().then(rate => { if (active) setThbRate(rate); });
+    return () => { active = false; };
   }, []);
+
+  const fxByDate = useMemo(() => {
+    const points = Object.entries(customAssets['THB=X']?.prices ?? {}).filter(([, rate]) => rate > 0).sort(([a], [b]) => a.localeCompare(b));
+    return date => points.findLast(([day]) => day <= date)?.[1];
+  }, [customAssets]);
+  const transactions = useMemo(() => (snapshot?.trades ?? [])
+    .filter(trade => assetInCategory(trade.assetClass, category))
+    .map(trade => toPortfolioTransaction(trade, fxByDate(trade.date) ?? thbRate))
+    .filter(Boolean), [snapshot, category, thbRate, fxByDate]);
 
   // 4. Identify and fetch custom symbols from transactions
   const uniqueSymbols = useMemo(() => {
     return [...new Set(transactions.map(t => t.symbol).filter(s => s && s !== '-' && s !== ''))];
   }, [transactions]);
+  const fundSymbols = useMemo(() => new Set(transactions.filter(trade => trade.assetClass === 'กองทุน').map(trade => trade.symbol)), [transactions]);
 
   // Dynamic fetcher for custom holdings & benchmarks
   useEffect(() => {
     const benchmarkSymbols = benchmarksList.map(b => b.symbol);
-    const allRequiredSymbols = [...new Set([...uniqueSymbols, ...benchmarkSymbols])];
+    const allRequiredSymbols = [...new Set(['THB=X', ...benchmarkSymbols, ...uniqueSymbols])];
 
     const toFetch = allRequiredSymbols.filter(sym => 
       !customAssets[sym] && 
@@ -164,15 +161,16 @@ export default function App() {
 
     // Merge fetched asset prices
     Object.entries(customAssets).forEach(([symbol, assetData]) => {
-      if (assetData.failed) return;
+      if (symbol === 'THB=X' || assetData.failed || !['USD', 'THB'].includes(assetData.currency)) return;
       Object.entries(assetData.prices).forEach(([date, price]) => {
         if (!merged[date]) {
           merged[date] = {};
         }
-        merged[date][symbol] = price;
+        merged[date][symbol] = assetData.currency === 'THB' ? price : price * (fxByDate(date) ?? thbRate);
       });
     });
 
+    applyManualNav(merged, manualNav, fundSymbols);
     // Clean up missing dates (forward-fill) to ensure mathematical calculation integrity
     const allDates = Object.keys(merged).sort();
     const lastKnownPrices = {};
@@ -193,58 +191,33 @@ export default function App() {
     });
 
     return merged;
-  }, [customAssets]);
+  }, [customAssets, thbRate, fxByDate, manualNav, fundSymbols]);
 
   // 6. Calculate Portfolio snapshot on merged prices
   const portfolioData = useMemo(() => {
     return calculateDailyPortfolio(transactions, mergedPrices, benchmarksList.map(b => b.symbol));
   }, [transactions, mergedPrices, benchmarksList]);
+  const navFunds = Object.keys(portfolioData.holdings).filter(symbol =>
+    fundSymbols.has(symbol) && !Object.values(customAssets[symbol]?.prices ?? {}).some(price => price > 0));
+
+  function updateNav(symbol, entry) {
+    const next = { ...manualNav };
+    if (entry) next[symbol] = entry;
+    else delete next[symbol];
+    setManualNav(next);
+    localStorage.setItem(NAV_KEY, JSON.stringify(next));
+  }
 
   // Compounded returns
   const twr = useMemo(() => {
     const history = portfolioData.history;
-    return history[history.length - 1]?.twr || 0;
+    return periodReturn(history, portfolioData.cashFlows, history[0]?.date, history.at(-1)?.date, 'TWR');
   }, [portfolioData]);
 
   const mwr = useMemo(() => {
     const history = portfolioData.history;
-    const latestDateStr = history.length > 0 ? history[history.length - 1].date : '2026-06-07';
-    return calculateMWR(portfolioData.cashFlows, portfolioData.currentValue, latestDateStr);
+    return periodReturn(history, portfolioData.cashFlows, history[0]?.date, history.at(-1)?.date, 'MWR');
   }, [portfolioData]);
-
-  // 7. Handlers for manual edits
-  const handleAddTransaction = (newTx) => {
-    setTransactions(prev => {
-      const updated = [...prev, newTx];
-      localStorage.setItem('apexport_transactions', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  const handleDeleteTransaction = (id) => {
-    setTransactions(prev => {
-      const updated = prev.filter(tx => tx.id !== id);
-      localStorage.setItem('apexport_transactions', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  // Google Sheet manual trigger from Transactions view
-  const handleImportTransactions = (importedTxs, mode) => {
-    setTransactions(prev => {
-      let updated;
-      if (mode === 'OVERWRITE') {
-        updated = importedTxs;
-      } else {
-        const transactionKey = (tx) => [tx.date, tx.type, tx.symbol, tx.shares, tx.price, tx.fee, tx.amount, tx.memo].join('|');
-        const existingKeys = new Set(prev.map(transactionKey));
-        const filteredImported = importedTxs.filter(t => !existingKeys.has(transactionKey(t)));
-        updated = [...prev, ...filteredImported];
-      }
-      localStorage.setItem('apexport_transactions', JSON.stringify(updated));
-      return updated;
-    });
-  };
 
   // Custom benchmark adder
   const handleAddBenchmark = async (symbol) => {
@@ -265,9 +238,15 @@ export default function App() {
   };
 
   const isSyncing = pendingFetches.length > 0 || isSheetSyncing;
+  const sourceRows = (snapshot?.trades ?? []).filter(row => assetInCategory(row.assetClass, category));
+  const sourceBuys = sourceRows.filter(row => row.side === 'ซื้อ');
+  const sourceAmounts = sourceBuys.map(row =>
+    row.netThb ?? (row.currency === 'THB' && row.confirmedNet !== null ? Math.abs(row.confirmedNet) : null));
+  const sourceTotal = sourceAmounts.reduce((total, amount) => total + Math.round((amount ?? 0) * 100), 0) / 100;
+  const missingBuyAmounts = sourceAmounts.filter(amount => amount === null).length;
 
   return (
-    <div className="app-container">
+    <div className={`app-container ${masked ? 'portfolio-masked' : ''}`}>
       {/* Sidebar Navigation */}
       <aside className="sidebar">
         <div>
@@ -295,29 +274,39 @@ export default function App() {
           {connectedSheetUrl && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.15)', marginBottom: '20px', fontSize: '12px', color: 'var(--color-success)' }}>
               <Database size={14} />
-              Connected: Google Sheet
+              For Track · Dot record
             </div>
           )}
 
           {/* Nav Links */}
-          <nav className="nav-links">
+          <nav className="nav-links" aria-label="เมนูพอร์ต">
             <button 
+              type="button"
+              aria-current={activeTab === 'dashboard' ? 'page' : undefined}
               className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
-              onClick={() => setActiveTab('dashboard')}
+              onClick={() => navigate('dashboard')}
             >
               <LayoutDashboard size={18} />
               Home
             </button>
             <button 
+              type="button"
+              aria-current={activeTab === 'transactions' ? 'page' : undefined}
               className={`nav-item ${activeTab === 'transactions' ? 'active' : ''}`}
-              onClick={() => setActiveTab('transactions')}
+              onClick={() => navigate('transactions')}
             >
               <ListTodo size={18} />
               Transactions
             </button>
+            <button type="button" aria-current={activeTab === 'allocation' ? 'page' : undefined} className={`nav-item ${activeTab === 'allocation' ? 'active' : ''}`} onClick={() => navigate('allocation')}>
+              <ChartIcon size={18} />
+              Allocation
+            </button>
             <button 
+              type="button"
+              aria-current={activeTab === 'benchmark' ? 'page' : undefined}
               className={`nav-item ${activeTab === 'benchmark' ? 'active' : ''}`}
-              onClick={() => setActiveTab('benchmark')}
+              onClick={() => navigate('benchmark')}
             >
               <ChartIcon size={18} />
               Performance
@@ -326,7 +315,7 @@ export default function App() {
         </div>
 
         {/* Sidebar Footer info */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '8px 16px', borderTop: '1px solid var(--border-color)', paddingTop: '20px' }}>
+        <div className="sidebar-footer" style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '8px 16px', borderTop: '1px solid var(--border-color)', paddingTop: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-muted)' }}>
             <Zap size={14} style={{ color: 'var(--color-accent)' }} />
             Powered by React 19
@@ -339,8 +328,31 @@ export default function App() {
 
       {/* Main Content Pane */}
       <main className="main-content">
-        {activeTab === 'dashboard' && (
+        <div className="portfolio-privacy-controls">
+          <button type="button" className="btn btn-secondary" aria-pressed={masked} onClick={toggleMask}>
+            {masked ? <EyeOff size={16} /> : <Eye size={16} />} {masked ? 'แสดงตัวเลขพอร์ต' : 'ซ่อนตัวเลขพอร์ต'}
+          </button>
+        </div>
+        {activeTab !== 'transactions' && (
+          <div className="gmail-import-controls" role="group" aria-label="ประเภทสินทรัพย์">
+            {categories.map(name => (
+              <button type="button" key={name} className={`btn ${category === name ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>
+            ))}
+          </div>
+        )}
+        {activeTab === 'dashboard' && !snapshot && <section className="glass-card">
+          <p role="status">{sheetSyncError || 'กำลังโหลด Dot record…'}</p>
+          <button type="button" className="btn btn-secondary" onClick={syncGoogleSheet} disabled={isSheetSyncing}>รีเฟรชจากชีท</button>
+        </section>}
+        {activeTab === 'dashboard' && snapshot && (
+          <>
+          <p className="card-subtitle" style={{ margin: '8px 0 16px' }}>
+            Dot record · {sourceRows.length} รายการ · ยอดซื้อสะสม {masked ? '••••••' : sourceAmounts.some(amount => amount !== null) ? new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' }).format(sourceTotal) : '—'}
+            {missingBuyAmounts > 0 && ` · ขาดยอดเงินบาท ${missingBuyAmounts} รายการ`}
+          </p>
           <Dashboard 
+            masked={masked}
+            onToggleMask={toggleMask}
             portfolioData={portfolioData}
             transactions={transactions}
             mwr={mwr}
@@ -350,28 +362,35 @@ export default function App() {
             thbRate={thbRate}
             connectedSheetUrl={connectedSheetUrl}
             syncGoogleSheet={syncGoogleSheet}
-            disconnectGoogleSheet={disconnectGoogleSheet}
+            fixedSheet
+            category={category}
+            marketQuotes={customAssets}
             isSheetSyncing={isSheetSyncing}
             sheetSyncError={sheetSyncError}
             lastSynced={lastSynced}
             benchmarksList={benchmarksList}
             onAddBenchmark={handleAddBenchmark}
+            manualNav={Object.fromEntries(navFunds.filter(symbol => manualNav[symbol]).map(symbol => [symbol, manualNav[symbol]]))}
+            renderNavEditor={!masked && category === 'กองทุน / ETF' ? symbol => navFunds.includes(symbol) && (
+              <ManualNav symbol={symbol} entry={manualNav[symbol]} today={today} onSave={updateNav} onRemove={symbol => updateNav(symbol, null)} />
+            ) : undefined}
           />
+          </>
         )}
 
         {activeTab === 'transactions' && (
-          <TransactionList 
-            transactions={transactions}
-            onAddTransaction={handleAddTransaction}
-            onDeleteTransaction={handleDeleteTransaction}
-            onImportTransactions={handleImportTransactions}
-            currency={currency}
-            thbRate={thbRate}
-          />
+          <DotRecord masked={masked} snapshot={snapshot} busy={isSheetSyncing} error={sheetSyncError} onRefresh={syncGoogleSheet} />
         )}
+        {activeTab === 'allocation' && (snapshot
+          ? <Allocation masked={masked} portfolioData={portfolioData} transactions={transactions} />
+          : <p className="glass-card" role="status">{sheetSyncError || 'กำลังโหลด Dot record…'}</p>)}
 
-        {activeTab === 'benchmark' && (
-          <BenchmarkCompare 
+        {activeTab === 'benchmark' && !snapshot && (
+          <p className="glass-card" role="status">{sheetSyncError || 'กำลังโหลด Dot record…'}</p>
+        )}
+        {activeTab === 'benchmark' && snapshot && (
+          <Performance
+            masked={masked}
             portfolioData={portfolioData}
             benchmarksList={benchmarksList}
             onAddBenchmark={handleAddBenchmark}
