@@ -474,18 +474,14 @@ export default function Dashboard({
         <div className="glass-card metric-card">
           <span className="metric-label">{valuationIncomplete ? 'กำไร / ขาดทุนที่ประเมินได้' : 'กำไร / ขาดทุนภาพรวม'}</span>
           <span className={`metric-value ${overviewGain >= 0 ? 'change-up' : 'change-down'}`}>{formatCur(overviewGain)}</span>
-          <span>รวมผลที่รับรู้แล้วและกำไร/ขาดทุนของสินทรัพย์ที่มีราคา</span>
         </div>
         {[
-          ['จากราคาหุ้น / ETF (USD ไม่รวมค่าเงิน)', fxReturns.priceReturn],
-          ['รวมผลจากค่าเงิน (THB)', fxReturns.returnWithFx],
+          ['กำไรจากราคา · USD', fxReturns.priceReturn],
+          ['กำไรรวมค่าเงิน · THB', fxReturns.returnWithFx],
         ].map(([label, rate]) => (
           <div className="glass-card metric-card" key={label}>
-            <span className="metric-label">{label}</span>
+            <span className="metric-label" title="กำไร/ขาดทุนที่ยังไม่รับรู้ของสินทรัพย์ USD ที่มีข้อมูลครบ">{label}</span>
             <span className={`metric-value ${rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : ''}`}>{formatPct(rate)}</span>
-            <small className="overview-fx-caption">{fxReturns.count
-              ? `กำไร/ขาดทุนที่ยังไม่รับรู้ · ${fxReturns.count} สินทรัพย์ USD`
-              : 'ยังไม่มีสินทรัพย์ USD ที่มีข้อมูลครบ'}</small>
           </div>
         ))}
       </div>}
@@ -509,12 +505,12 @@ export default function Dashboard({
           <span className="metric-value" style={{ color: isOneDGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
             {hasManualNav ? '—' : formatCur(oneDGain)}
           </span>
-          <div className="metric-change" style={{ marginTop: '2px' }}>
+          {!hasManualNav && <div className="metric-change" style={{ marginTop: '2px' }}>
             <span className={isOneDGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
               {isOneDGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {hasManualNav ? 'NAV กรอกเองไม่มีราคาย้อนหลังรายวัน' : formatPct(oneDGainPct)}
+              {formatPct(oneDGainPct)}
             </span>
-          </div>
+          </div>}
         </div>
 
         {/* Unrealized Gain / Loss */}
@@ -551,9 +547,6 @@ export default function Dashboard({
           <span className="metric-value" style={{ color: twr >= 0 ? 'var(--color-success)' : 'var(--color-error)' }}>
             {formatPct(twr)}
           </span>
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-            Asset compounded performance
-          </span>
         </div>
 
         {/* Money-Weighted Return */}
@@ -561,9 +554,6 @@ export default function Dashboard({
           <span className="metric-label">MWR Return</span>
           <span className="metric-value" style={{ color: mwr >= 0 ? 'var(--color-success)' : 'var(--color-error)' }}>
             {formatPct(mwr)}
-          </span>
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-            Internal Rate of Return (IRR)
           </span>
         </div>
       </div>
