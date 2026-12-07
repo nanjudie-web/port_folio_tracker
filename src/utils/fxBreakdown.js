@@ -33,18 +33,24 @@ export function calculateFxBreakdown(transactions, holdings, quotes, asOf) {
 }
 
 export function summarizeFxReturns(rows) {
-  const totals = { priceGainUsd: 0, costUsd: 0, totalGain: 0, costThb: 0, count: 0 };
+  const totals = { priceGainUsd: 0, costUsd: 0, totalGain: 0, fxGain: 0, fxCost: 0, costThb: 0, count: 0 };
   for (const row of rows) {
     if (!(row.costUsd > 0 && row.costThb > 0) || !Number.isFinite(row.priceGainUsd) || !Number.isFinite(row.totalGain)) continue;
     totals.priceGainUsd += row.priceGainUsd;
     totals.costUsd += row.costUsd;
     totals.totalGain += row.totalGain;
     totals.costThb += row.costThb;
+    if (Number.isFinite(row.fxGain)) {
+      totals.fxGain += row.fxGain;
+      totals.fxCost += row.costThb;
+    }
     totals.count += 1;
   }
   return {
     priceReturn: totals.costUsd > 0 ? totals.priceGainUsd / totals.costUsd : null,
     returnWithFx: totals.costThb > 0 ? totals.totalGain / totals.costThb : null,
+    fxGain: totals.fxCost > 0 ? totals.fxGain : null,
+    fxReturn: totals.fxCost > 0 ? totals.fxGain / totals.fxCost : null,
     count: totals.count,
   };
 }

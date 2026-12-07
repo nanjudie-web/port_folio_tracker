@@ -484,6 +484,13 @@ export default function Dashboard({
             <span className={`metric-value ${rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : ''}`}>{formatPct(rate)}</span>
           </div>
         ))}
+        <div className="glass-card metric-card overview-fx-only">
+          <span className="metric-label" title="ผลจากอัตราแลกเปลี่ยนของหุ้นและ ETF สกุล USD ที่ยังถือ">กำไร / ขาดทุนจากค่าเงิน</span>
+          <span className={`metric-value ${fxReturns.fxGain > 0 ? 'change-up' : fxReturns.fxGain < 0 ? 'change-down' : ''}`}>
+            {fxReturns.fxGain === null ? '—' : formatCur(fxReturns.fxGain)}
+          </span>
+          {fxReturns.fxReturn !== null && <span className="metric-change" title="เทียบกับต้นทุนบาทของสินทรัพย์ชุดเดียวกัน">{formatPct(fxReturns.fxReturn)}</span>}
+        </div>
       </div>}
       {!valuationIncomplete && <>
       <div className="metrics-grid portfolio-metrics">

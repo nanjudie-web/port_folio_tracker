@@ -893,7 +893,8 @@ body { background: var(--bg-main); }
 .overview-fx-breakdown .data-table { min-width: 540px; }
 .overview-fx-breakdown tfoot { font-weight: 700; background: var(--bg-input); }
 .overview-fx-breakdown th[scope="row"] { text-align: left; }
-.portfolio-overview-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.portfolio-overview-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.overview-fx-only { border-color: var(--color-primary); }
 @media (max-width: 1100px) { .portfolio-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .portfolio-overview-metrics { grid-template-columns: minmax(0, 1fr); } }
 .portfolio-privacy-controls { display: flex; justify-content: flex-end; margin-bottom: 8px; }
@@ -939,6 +940,7 @@ body { background: var(--bg-main); }
   .glass-card { padding: 12px; }
   .main-content h1 { font-size: clamp(23px, 6vw, 30px) !important; }
   .portfolio-overview-metrics, .portfolio-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .overview-fx-only { grid-column: 1 / -1; }
   .metric-card { min-height: 78px; padding: 11px; }
   .metric-value { font-size: clamp(16px, 4.4vw, 23px); overflow-wrap: anywhere; }
   .metric-label { font-size: 10px; }
