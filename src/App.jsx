@@ -344,8 +344,8 @@ export default function App() {
         <div>
           {/* Brand Logo */}
           <div className="brand">
-            <div className="brand-icon">ห</div>
-            <span className="brand-name">หุ้นล้านเด้ง</span>
+            <div className="brand-icon">ฮ</div>
+            <span className="brand-name">ไฮโซนันต์888</span>
           </div>
 
           {/* Syncing status */}
@@ -424,7 +424,7 @@ export default function App() {
             Powered by React 19
           </div>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-            หุ้นล้านเด้ง v1.2.0 (FX Convert)
+            ไฮโซนันต์888 v1.2.0 (FX Convert)
           </span>
         </div>
       </aside>
