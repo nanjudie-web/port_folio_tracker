@@ -17,7 +17,7 @@ export function toPortfolioTransaction(trade, thbRate) {
   return { id: trade.id, date: trade.date, type, symbol, shares: trade.units, amount, amountUsd, assetClass: trade.assetClass };
 }
 
-function sheetDate(value) {
+export function sheetDate(value) {
   if (Number.isFinite(value)) {
     return new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000).toISOString().slice(0, 10);
   }
