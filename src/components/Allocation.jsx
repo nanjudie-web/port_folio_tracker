@@ -13,7 +13,7 @@ const measures = {
   Loss: item => item.currentPrice > 0 ? Math.max(0, -item.unrealizedGain) : 0,
 };
 
-export default function Allocation({ portfolioData, transactions, masked }) {
+export default function Allocation({ portfolioData, transactions, masked, costSummary }) {
   const [measure, setMeasure] = useState('Market value');
   const [groupBy, setGroupBy] = useState('Sector');
   const [search, setSearch] = useState('');
@@ -57,6 +57,7 @@ export default function Allocation({ portfolioData, transactions, masked }) {
       </div>
     </div>
     <div className="allocation-summary glass-card">
+      {costSummary}
       <div>{missing ? 'มูลค่าที่ประเมินได้' : 'มูลค่าพอร์ต'}<strong>{displayMoney(currentValue)}</strong></div>
       <div>จำนวนสินทรัพย์<strong>{holdings.length}</strong></div>
       <div>เงินสด<strong>{displayMoney(currentCash)}</strong></div>
@@ -71,7 +72,7 @@ export default function Allocation({ portfolioData, transactions, masked }) {
           const priced = item.currentPrice > 0;
           return <tr key={item.symbol}>
             <th scope="row">{item.symbol}</th><td>{allocationGroup(item.symbol, assets.get(item.symbol), groupBy)}</td>
-            <td>{priced ? ratio(item.currentValue) : '—'}</td><td>{masked ? '••••••' : item.sharesOwned.toLocaleString('en-US', { maximumFractionDigits: 8 })}</td>
+            <td>{priced ? ratio(item.currentValue) : '—'}</td><td>{item.sharesOwned.toLocaleString('en-US', { maximumFractionDigits: 8 })}</td>
             <td>{masked ? '••••••' : priced ? item.currentPrice.toLocaleString('th-TH', { maximumFractionDigits: 4 }) + ' บาท' : '—'}</td>
             <td>{priced ? displayMoney(item.currentValue) : '—'}</td>
             <td className={!priced ? undefined : item.unrealizedGain >= 0 ? 'change-up' : 'change-down'}>{priced ? displayMoney(item.unrealizedGain) : '—'}</td>
