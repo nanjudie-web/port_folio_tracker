@@ -9,20 +9,31 @@ import {
   Database,
   Eye,
   EyeOff,
+  Bitcoin,
+  Coins,
 } from 'lucide-react';
-import { calculateDailyPortfolio } from './utils/calculations';
+import { calculateDailyPortfolio, calculateHoldingsPerformance, summarizeHoldings } from './utils/calculations';
 import { fetchYahooFinanceData } from './utils/yahooFinance';
+import { fetchGoldMarketData } from './utils/goldMarket';
 import { fetchExchangeRate } from './utils/currency';
 import { DOT_URL, fetchDotRecord, toPortfolioTransaction } from './utils/dotRecord';
 import Dashboard from './components/Dashboard';
 import DotRecord from './components/DotRecord';
 import Performance from './components/Performance';
 import Allocation from './components/Allocation';
+import AssetPortfolio, { AssetReturnCards, PortfolioCostSummary, PortfolioReturnSummary } from './components/AssetPortfolio';
+import { ASSET_SHEET_URL, assetPortfolios, assetQuoteSymbols, fetchAssetPortfolios, goldSpotComparison, toAssetTransaction } from './utils/assetPortfolios';
 import ManualNav from './components/ManualNav';
 import { applyManualNav, NAV_KEY } from './utils/manualNav';
 import { periodReturn } from './utils/periodReturns';
 
-const categories = ['ทั้งหมด', 'หุ้น', 'กองทุน / ETF'];
+const assetKeys = Object.keys(assetPortfolios);
+const categories = ['ทั้งหมด', 'หุ้น', 'กองทุน / ETF', ...assetKeys.map(asset => assetPortfolios[asset].label)];
+const portfolioGroups = {
+  stocks: { label: 'หุ้น', classes: ['หุ้น'] },
+  funds: { label: 'กองทุน / ETF', classes: ['กองทุน', 'ETF'] },
+  ...Object.fromEntries(assetKeys.map(asset => [asset, { label: assetPortfolios[asset].label, classes: [assetPortfolios[asset].label] }])),
+};
 const assetInCategory = (asset, category) => ['หุ้น', 'กองทุน', 'ETF'].includes(asset) &&
   (category === 'ทั้งหมด' || (category === 'กองทุน / ETF' ? ['กองทุน', 'ETF'].includes(asset) : asset === category));
 
@@ -56,10 +67,17 @@ export default function App() {
 
   // Currency conversion state
   const [currency, setCurrency] = useState('THB');
-  const [thbRate, setThbRate] = useState(36.50);
+  const [liveThbRate, setLiveThbRate] = useState(null);
+  const thbRate = liveThbRate ?? 36.50;
 
   const [snapshot, setSnapshot] = useState(null);
+  const [assetSnapshot, setAssetSnapshot] = useState(null);
+  const [assetSheetBusy, setAssetSheetBusy] = useState(true);
+  const [assetSheetError, setAssetSheetError] = useState('');
   const [category, setCategory] = useState('ทั้งหมด');
+  const selectedAsset = assetKeys.find(asset => assetPortfolios[asset].label === category);
+  const showAssets = Boolean(selectedAsset) || category === 'ทั้งหมด';
+  const viewReady = selectedAsset ? Boolean(assetSnapshot) : Boolean(snapshot);
   const [lastSynced, setLastSynced] = useState('');
   const [isSheetSyncing, setIsSheetSyncing] = useState(true);
   const [sheetSyncError, setSheetSyncError] = useState('');
@@ -76,6 +94,13 @@ export default function App() {
   function syncGoogleSheet() {
     setSheetSyncError('');
     setIsSheetSyncing(true);
+    setAssetSheetError('');
+    setAssetSheetBusy(true);
+    setCustomAssets(previous => {
+      const next = { ...previous };
+      delete next[assetPortfolios.gold.symbol];
+      return next;
+    });
     setRefreshCount(count => count + 1);
   }
 
@@ -94,8 +119,22 @@ export default function App() {
   }, [refreshCount]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    fetchAssetPortfolios(controller.signal).then(data => {
+      if (!controller.signal.aborted) setAssetSnapshot(data);
+    }).catch(error => {
+      if (!controller.signal.aborted) {
+        setAssetSheetError(error.name === 'TimeoutError' ? 'โหลด BTC_GOLD เกินเวลาที่กำหนด' : error.message);
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setAssetSheetBusy(false);
+    });
+    return () => controller.abort();
+  }, [refreshCount]);
+
+  useEffect(() => {
     let active = true;
-    fetchExchangeRate().then(rate => { if (active) setThbRate(rate); });
+    fetchExchangeRate({ fallback: null }).then(rate => { if (active) setLiveThbRate(rate); });
     return () => { active = false; };
   }, []);
 
@@ -103,10 +142,19 @@ export default function App() {
     const points = Object.entries(customAssets['THB=X']?.prices ?? {}).filter(([, rate]) => rate > 0).sort(([a], [b]) => a.localeCompare(b));
     return date => points.findLast(([day]) => day <= date)?.[1];
   }, [customAssets]);
-  const transactions = useMemo(() => (snapshot?.trades ?? [])
-    .filter(trade => assetInCategory(trade.assetClass, category))
+  const allDotTransactions = useMemo(() => (snapshot?.trades ?? [])
+    .filter(trade => assetInCategory(trade.assetClass, 'ทั้งหมด'))
     .map(trade => toPortfolioTransaction(trade, fxByDate(trade.date) ?? thbRate))
-    .filter(Boolean), [snapshot, category, thbRate, fxByDate]);
+    .filter(Boolean), [snapshot, thbRate, fxByDate]);
+  const assetTransactions = useMemo(() => Object.fromEntries(assetKeys.map(asset => [
+    asset, (assetSnapshot?.[asset].trades ?? []).map(trade => toAssetTransaction(asset, trade, fxByDate)).filter(Boolean),
+  ])), [assetSnapshot, fxByDate]);
+  const transactions = useMemo(() => {
+    if (activeTab === 'transactions') return allDotTransactions;
+    if (selectedAsset) return assetTransactions[selectedAsset];
+    if (category === 'ทั้งหมด') return [...allDotTransactions, ...assetKeys.flatMap(asset => assetTransactions[asset])];
+    return allDotTransactions.filter(trade => assetInCategory(trade.assetClass, category));
+  }, [activeTab, allDotTransactions, assetTransactions, category, selectedAsset]);
 
   // 4. Identify and fetch custom symbols from transactions
   const uniqueSymbols = useMemo(() => {
@@ -135,7 +183,7 @@ export default function App() {
             const sym = queue.shift();
             if (!sym) return;
             try {
-              const data = await fetchYahooFinanceData(sym);
+              const data = await (sym === assetPortfolios.gold.symbol ? fetchGoldMarketData() : fetchYahooFinanceData(sym));
               setCustomAssets(prev => ({ ...prev, [sym]: data }));
             } catch (err) {
               console.error(`Failed to fetch market data for ${sym}:`, err);
@@ -162,11 +210,17 @@ export default function App() {
     // Merge fetched asset prices
     Object.entries(customAssets).forEach(([symbol, assetData]) => {
       if (symbol === 'THB=X' || assetData.failed || !['USD', 'THB'].includes(assetData.currency)) return;
+      const isAssetQuote = assetQuoteSymbols.has(symbol);
+      if (isAssetQuote && !uniqueSymbols.includes(symbol) && !benchmarksList.some(benchmark => benchmark.symbol === symbol)) return;
       Object.entries(assetData.prices).forEach(([date, price]) => {
+        const isLatestGoldSpot = symbol === assetPortfolios.gold.symbol && date === today;
+        const rate = assetData.currency === 'THB' ? 1 :
+          (isLatestGoldSpot ? liveThbRate : null) ?? fxByDate(date) ?? (isAssetQuote ? null : thbRate);
+        if (rate === null) return;
         if (!merged[date]) {
           merged[date] = {};
         }
-        merged[date][symbol] = assetData.currency === 'THB' ? price : price * (fxByDate(date) ?? thbRate);
+        merged[date][symbol] = price * rate;
       });
     });
 
@@ -191,12 +245,37 @@ export default function App() {
     });
 
     return merged;
-  }, [customAssets, thbRate, fxByDate, manualNav, fundSymbols]);
+  }, [customAssets, thbRate, liveThbRate, today, fxByDate, manualNav, fundSymbols, uniqueSymbols, benchmarksList]);
 
   // 6. Calculate Portfolio snapshot on merged prices
   const portfolioData = useMemo(() => {
     return calculateDailyPortfolio(transactions, mergedPrices, benchmarksList.map(b => b.symbol));
   }, [transactions, mergedPrices, benchmarksList]);
+  const assetsInView = selectedAsset ? [selectedAsset] : showAssets ? assetKeys : [];
+  const assetsWithMissingAmounts = assetsInView.filter(asset =>
+    (assetSnapshot?.[asset].trades.length ?? 0) > assetTransactions[asset].length);
+  const goldQuote = customAssets[assetPortfolios.gold.symbol];
+  const latestPrices = portfolioData.history.at(-1)?.resolvedPrices;
+  const holdingsByGroup = useMemo(() => Object.fromEntries(Object.entries(portfolioGroups).map(([group, { classes }]) => [
+    group, calculateHoldingsPerformance(transactions.filter(trade => classes.includes(trade.assetClass)),
+      latestPrices ?? {}, { includeClosed: true }),
+  ])), [transactions, latestPrices]);
+  const portfolioTotals = summarizeHoldings(Object.values(holdingsByGroup).flat());
+  const groupValuations = Object.fromEntries(Object.entries(holdingsByGroup).map(([id, holdings]) => {
+    const isAlternative = assetKeys.includes(id);
+    const incomplete = isAlternative && (assetsWithMissingAmounts.includes(id) || Boolean(assetSnapshot?.[id].skipped));
+    return [id, {
+      ...summarizeHoldings(holdings),
+      label: portfolioGroups[id].label,
+      available: isAlternative ? Boolean(assetSnapshot) : Boolean(snapshot),
+      incomplete,
+      ...(id === 'gold' ? {
+        ...goldSpotComparison(assetSnapshot?.gold.trades ?? [], goldQuote?.latestPrice || null),
+        spotSource: goldQuote?.spotSource,
+        spotUpdatedAt: goldQuote?.spotUpdatedAt,
+      } : {}),
+    }];
+  }));
   const navFunds = Object.keys(portfolioData.holdings).filter(symbol =>
     fundSymbols.has(symbol) && !Object.values(customAssets[symbol]?.prices ?? {}).some(price => price > 0));
 
@@ -239,11 +318,24 @@ export default function App() {
 
   const isSyncing = pendingFetches.length > 0 || isSheetSyncing;
   const sourceRows = (snapshot?.trades ?? []).filter(row => assetInCategory(row.assetClass, category));
+  const extraRows = assetsInView.flatMap(asset => assetSnapshot?.[asset].trades ?? []);
+  const skippedAssetRows = assetsInView.reduce((total, asset) => total + (assetSnapshot?.[asset].skipped ?? 0), 0);
+  const extraBuys = assetsInView.flatMap(asset => assetTransactions[asset]).filter(trade => trade.type === 'BUY');
+  const missingGoldBuys = assetsInView.includes('gold')
+    ? (assetSnapshot?.gold.trades ?? []).filter(trade => trade.side === 'buy').length -
+      assetTransactions.gold.filter(trade => trade.type === 'BUY').length
+    : 0;
   const sourceBuys = sourceRows.filter(row => row.side === 'ซื้อ');
   const sourceAmounts = sourceBuys.map(row =>
     row.netThb ?? (row.currency === 'THB' && row.confirmedNet !== null ? Math.abs(row.confirmedNet) : null));
-  const sourceTotal = sourceAmounts.reduce((total, amount) => total + Math.round((amount ?? 0) * 100), 0) / 100;
-  const missingBuyAmounts = sourceAmounts.filter(amount => amount === null).length;
+  const missingBuyAmounts = sourceAmounts.filter(amount => amount === null).length +
+    extraRows.filter(trade => trade.side === 'buy').length - extraBuys.length;
+  const assetStatus = assetSheetError
+    ? `${assetSheetError}${assetSnapshot ? ' · ใช้ข้อมูลจากการซิงก์ครั้งล่าสุด' : ' · ยอดรวมยังไม่รวมทองและ BTC'}`
+    : assetSheetBusy && !assetSnapshot ? 'กำลังโหลด BTC_GOLD…' : '';
+  const viewError = selectedAsset ? assetSheetError : sheetSyncError;
+  const costSummary = <PortfolioCostSummary totals={portfolioTotals} masked={masked}
+    scope={activeTab === 'transactions' ? 'Dot record' : category} />;
 
   return (
     <div className={`app-container ${masked ? 'portfolio-masked' : ''}`}>
@@ -282,9 +374,9 @@ export default function App() {
           <nav className="nav-links" aria-label="เมนูพอร์ต">
             <button 
               type="button"
-              aria-current={activeTab === 'dashboard' ? 'page' : undefined}
-              className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
-              onClick={() => navigate('dashboard')}
+              aria-current={activeTab === 'dashboard' && !selectedAsset ? 'page' : undefined}
+              className={`nav-item ${activeTab === 'dashboard' && !selectedAsset ? 'active' : ''}`}
+              onClick={() => { if (selectedAsset) setCategory('ทั้งหมด'); navigate('dashboard'); }}
             >
               <LayoutDashboard size={18} />
               Home
@@ -311,6 +403,17 @@ export default function App() {
               <ChartIcon size={18} />
               Performance
             </button>
+            {[
+              { id: 'gold', label: 'พอร์ตทอง', Icon: Coins },
+              { id: 'btc', label: 'พอร์ต BTC', Icon: Bitcoin },
+            ].map(({ id, label, Icon }) => (
+              <button type="button" key={id} aria-current={activeTab === 'dashboard' && selectedAsset === id ? 'page' : undefined}
+                className={`nav-item ${activeTab === 'dashboard' && selectedAsset === id ? 'active' : ''}`}
+                onClick={() => { setCategory(assetPortfolios[id].label); navigate('dashboard'); }}>
+                <Icon size={18} />
+                {label}
+              </button>
+            ))}
           </nav>
         </div>
 
@@ -340,33 +443,43 @@ export default function App() {
             ))}
           </div>
         )}
-        {activeTab === 'dashboard' && !snapshot && <section className="glass-card">
-          <p role="status">{sheetSyncError || 'กำลังโหลด Dot record…'}</p>
-          <button type="button" className="btn btn-secondary" onClick={syncGoogleSheet} disabled={isSheetSyncing}>รีเฟรชจากชีท</button>
+        {showAssets && activeTab !== 'transactions' && assetStatus && <p className="card-subtitle" role="status">{assetStatus}</p>}
+        {missingGoldBuys > 0 && activeTab !== 'transactions' &&
+          <p className="card-subtitle" role="status">ยอดรวมยังไม่รวมรายการซื้อทอง {missingGoldBuys} รายการที่ขาดยอดเงินบาทในคอลัมน์ F</p>}
+        {assetsWithMissingAmounts.includes('gold') &&
+          (assetSnapshot?.gold.trades.length ?? 0) - assetTransactions.gold.length > missingGoldBuys &&
+          activeTab !== 'transactions' &&
+          <p className="card-subtitle" role="status">ยอดรวมยังไม่รวมรายการขายทองที่ขาดเรต USD/THB ณ วันขาย</p>}
+        {skippedAssetRows > 0 && !selectedAsset && activeTab !== 'transactions' &&
+          <p className="card-subtitle" role="status">ยอดรวมข้าม {skippedAssetRows} รายการใน BTC_GOLD ที่ข้อมูลไม่ครบหรือไม่ถูกต้อง</p>}
+        {activeTab === 'dashboard' && !viewReady && <section className="glass-card">
+          <p role="status">{viewError || `กำลังโหลด ${selectedAsset ? 'BTC_GOLD' : 'Dot record'}…`}</p>
+          <button type="button" className="btn btn-secondary" onClick={syncGoogleSheet} disabled={selectedAsset ? assetSheetBusy : isSheetSyncing}>รีเฟรชจากชีท</button>
         </section>}
-        {activeTab === 'dashboard' && snapshot && (
+        {activeTab === 'dashboard' && viewReady && (
           <>
           <p className="card-subtitle" style={{ margin: '8px 0 16px' }}>
-            Dot record · {sourceRows.length} รายการ · ยอดซื้อสะสม {masked ? '••••••' : sourceAmounts.some(amount => amount !== null) ? new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' }).format(sourceTotal) : '—'}
+            {selectedAsset ? 'BTC_GOLD' : assetSnapshot && showAssets ? 'Dot record + BTC_GOLD' : 'Dot record'} · {sourceRows.length + extraRows.length} รายการ
             {missingBuyAmounts > 0 && ` · ขาดยอดเงินบาท ${missingBuyAmounts} รายการ`}
           </p>
           <Dashboard 
             masked={masked}
             onToggleMask={toggleMask}
             portfolioData={portfolioData}
+            costSummary={costSummary}
             transactions={transactions}
             mwr={mwr}
             twr={twr}
             currency={currency}
             setCurrency={setCurrency}
             thbRate={thbRate}
-            connectedSheetUrl={connectedSheetUrl}
+            connectedSheetUrl={selectedAsset ? ASSET_SHEET_URL : connectedSheetUrl}
             syncGoogleSheet={syncGoogleSheet}
             fixedSheet
             category={category}
             marketQuotes={customAssets}
-            isSheetSyncing={isSheetSyncing}
-            sheetSyncError={sheetSyncError}
+            isSheetSyncing={selectedAsset ? assetSheetBusy : isSheetSyncing || (showAssets && assetSheetBusy)}
+            sheetSyncError={viewError}
             lastSynced={lastSynced}
             benchmarksList={benchmarksList}
             onAddBenchmark={handleAddBenchmark}
@@ -374,24 +487,33 @@ export default function App() {
             renderNavEditor={!masked && category === 'กองทุน / ETF' ? symbol => navFunds.includes(symbol) && (
               <ManualNav symbol={symbol} entry={manualNav[symbol]} today={today} onSave={updateNav} onRemove={symbol => updateNav(symbol, null)} />
             ) : undefined}
+            portfolioSummary={category === 'ทั้งหมด' && (
+              <PortfolioReturnSummary totals={portfolioTotals} cash={portfolioData.currentCash} masked={masked}
+                valuations={groupValuations} />
+            )}
+            assetSummary={selectedAsset && <AssetReturnCards valuations={{ [selectedAsset]: groupValuations[selectedAsset] }}
+              masked={masked} showGoldQuote={selectedAsset === 'gold'} />}
           />
+          {selectedAsset && <AssetPortfolio asset={selectedAsset} portfolio={assetSnapshot[selectedAsset]} transactions={assetTransactions[selectedAsset]} masked={masked} />}
           </>
         )}
 
         {activeTab === 'transactions' && (
-          <DotRecord masked={masked} snapshot={snapshot} busy={isSheetSyncing} error={sheetSyncError} onRefresh={syncGoogleSheet} />
+          <DotRecord masked={masked} snapshot={snapshot} busy={isSheetSyncing} error={sheetSyncError}
+            onRefresh={syncGoogleSheet} costSummary={costSummary} />
         )}
-        {activeTab === 'allocation' && (snapshot
-          ? <Allocation masked={masked} portfolioData={portfolioData} transactions={transactions} />
-          : <p className="glass-card" role="status">{sheetSyncError || 'กำลังโหลด Dot record…'}</p>)}
+        {activeTab === 'allocation' && (viewReady
+          ? <Allocation masked={masked} portfolioData={portfolioData} transactions={transactions} costSummary={costSummary} />
+          : <p className="glass-card" role="status">{viewError || 'กำลังโหลดข้อมูลพอร์ต…'}</p>)}
 
-        {activeTab === 'benchmark' && !snapshot && (
-          <p className="glass-card" role="status">{sheetSyncError || 'กำลังโหลด Dot record…'}</p>
+        {activeTab === 'benchmark' && !viewReady && (
+          <p className="glass-card" role="status">{viewError || 'กำลังโหลดข้อมูลพอร์ต…'}</p>
         )}
-        {activeTab === 'benchmark' && snapshot && (
+        {activeTab === 'benchmark' && viewReady && (
           <Performance
             masked={masked}
             portfolioData={portfolioData}
+            costSummary={costSummary}
             benchmarksList={benchmarksList}
             onAddBenchmark={handleAddBenchmark}
           />
