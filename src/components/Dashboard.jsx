@@ -18,11 +18,36 @@ import PortfolioOverview from './PortfolioOverview';
 import { calculateFxBreakdown, summarizeFxReturns } from '../utils/fxBreakdown';
 import { calculateHoldingsPerformance } from '../utils/calculations';
 import { periodReturn } from '../utils/periodReturns';
+import { assetPortfolios, assetQuoteSymbols } from '../utils/assetPortfolios';
+
+const assetNameBySymbol = Object.fromEntries(Object.values(assetPortfolios).map(asset => [asset.symbol, asset.label]));
+const standardShares = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
+const fractionalShares = new Intl.NumberFormat(undefined, { maximumFractionDigits: 12 });
+const allocationPercent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 });
+const emptyShares = standardShares.format(0);
+const ledgerFields = [
+  ['symbol', 'Ticker'], ['shares', 'Shares'],
+  ['avgCost', 'Avg Cost', true], ['price', 'Last Price', true], ['value', 'Market Value', true],
+  ['oneDayPct', '1D Gain %'], ['unrealizedPct', 'Unr. Gain %'],
+  ['oneDayGain', '1D Gain', true], ['unrealizedGain', 'Unr. Gain', true],
+  ['totalGainPct', 'Total Return %'], ['allocation', 'Allocation %'],
+];
+
+function AllocationBar({ weight, color = 'var(--color-primary)' }) {
+  const known = Number.isFinite(weight);
+  return <div className="ledger-allocation">
+    <div className="ledger-allocation-track" aria-hidden="true">
+      {known && <div style={{ backgroundColor: color, width: `${weight * 100}%` }} />}
+    </div>
+    <span>{known ? allocationPercent.format(weight) : '—'}</span>
+  </div>;
+}
 
 export default function Dashboard({ 
   masked = false,
   onToggleMask,
   portfolioData, 
+  costSummary,
   transactions,
   mwr, 
   twr,
@@ -40,6 +65,8 @@ export default function Dashboard({
   isSheetSyncing,
   sheetSyncError,
   lastSynced,
+  portfolioSummary,
+  assetSummary,
   benchmarksList = [],
   onAddBenchmark
 }) {
@@ -85,7 +112,12 @@ export default function Dashboard({
   const currencyFormatter = useMemo(() => new Intl.NumberFormat('en-US', {
     style: 'currency', currency, maximumFractionDigits: 0,
   }), [currency]);
+  const preciseMoney = useMemo(() => new Intl.NumberFormat('en-US', {
+    style: 'currency', currency,
+  }), [currency]);
   const formatCur = val => masked ? '••••••' : currencyFormatter.format(val * thbScale);
+  const formatFunding = val => category === assetPortfolios.gold.label && !masked
+    ? preciseMoney.format(val * thbScale) : formatCur(val);
 
   const formatPct = (val) => {
     if (!Number.isFinite(val)) return '—';
@@ -173,12 +205,13 @@ export default function Dashboard({
 
   // Calculate portfolio-level Unrealized Gain / Loss
   const { portfolioUnrealizedGain, portfolioUnrealizedGainPct, isUnrealizedGainPositive } = useMemo(() => {
-    const unrealized = holdingsPerformance.reduce((sum, h) => sum + h.unrealizedGain, 0);
-    const costBasis = holdingsPerformance.reduce((sum, h) => sum + h.costBasis, 0);
-    const pct = costBasis > 0 ? unrealized / costBasis : 0;
+    const priced = holdingsPerformance.filter(holding => holding.currentPrice > 0);
+    const unrealized = priced.reduce((sum, h) => sum + h.unrealizedGain, 0);
+    const costBasis = priced.reduce((sum, h) => sum + h.costBasis, 0);
+    const missingAllPrices = holdingsPerformance.length > 0 && priced.length === 0;
     return {
-      portfolioUnrealizedGain: unrealized,
-      portfolioUnrealizedGainPct: pct,
+      portfolioUnrealizedGain: missingAllPrices ? null : unrealized,
+      portfolioUnrealizedGainPct: costBasis > 0 ? unrealized / costBasis : null,
       isUnrealizedGainPositive: unrealized >= 0
     };
   }, [holdingsPerformance]);
@@ -194,7 +227,9 @@ export default function Dashboard({
   };
 
   const sortedHoldings = useMemo(() => {
-    const sorted = [...holdingsPerformance];
+    const sorted = category === 'กองทุน / ETF'
+      ? holdingsPerformance.filter(holding => standardShares.format(holding.sharesOwned) !== emptyShares)
+      : [...holdingsPerformance];
     sorted.sort((a, b) => {
       let valA = 0;
       let valB = 0;
@@ -227,12 +262,13 @@ export default function Dashboard({
       return sortAsc ? valA - valB : valB - valA;
     });
     return sorted;
-  }, [holdingsPerformance, sortCol, sortAsc]);
+  }, [category, holdingsPerformance, sortCol, sortAsc]);
 
   const filteredHoldings = useMemo(() => {
     const numericMatches = (value, query) => {
       const input = (query || '').trim().replace(/,/g, '');
       if (!input) return true;
+      if (!Number.isFinite(value)) return false;
       const comparison = input.match(/^(<=|>=|<|>)\s*(-?\d*\.?\d+)$/);
       if (comparison) {
         const number = Number(comparison[2]);
@@ -244,7 +280,7 @@ export default function Dashboard({
     };
 
     return sortedHoldings.filter(hold => {
-      const allocation = currentValue > 0 ? (hold.currentValue / currentValue) * 100 : 0;
+      const allocation = currentValue > 0 && hold.currentPrice > 0 ? (hold.currentValue / currentValue) * 100 : null;
       return (!ledgerFilters.symbol || hold.symbol.toLowerCase().includes(ledgerFilters.symbol.toLowerCase()))
         && numericMatches(hold.sharesOwned, ledgerFilters.shares)
         && numericMatches(hold.avgCost, ledgerFilters.avgCost)
@@ -371,10 +407,14 @@ export default function Dashboard({
         </div>
       </div>
 
-      {fixedSheet && <PortfolioOverview masked={masked} onToggleMask={onToggleMask} portfolio={portfolioData} formatMoney={formatCur} lastSynced={lastSynced}
+      {portfolioSummary}
+
+      {fixedSheet && <PortfolioOverview masked={masked} onToggleMask={onToggleMask} portfolio={portfolioData} formatMoney={formatCur} formatFunding={formatFunding} lastSynced={lastSynced}
         category={category} missing={holdingsPerformance.length - pricedHoldings.length} hasManualNav={hasManualNav}
         realized={realizedGain} unrealized={pricedUnrealizedGain} twr={twr} mwr={mwr} holdingsCount={holdingsPerformance.length}
-        fxBreakdown={fxBreakdown} />}
+        fxBreakdown={fxBreakdown} costSummary={costSummary} />}
+
+      {assetSummary}
 
       {/* Google Sheets Sync Integration Manager */}
       <div className="glass-card" style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -392,7 +432,7 @@ export default function Dashboard({
                   </a>
                 </div>
                 <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '2px' }}>
-                  Last synced: {lastSynced || 'Just now'} | Exchange Rate: 1 USD = {thbRate.toFixed(2)} THB
+                  Last synced: {lastSynced || 'Just now'} | Exchange Rate: 1 USD = {masked ? '••••••' : thbRate.toFixed(2)} THB
                 </p>
               </div>
             </div>
@@ -501,7 +541,7 @@ export default function Dashboard({
           <div style={{ display: 'flex', gap: '10px', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
             <span>Cash: {formatCur(currentCash)}</span>
             <span title={inferredDeposits > 0 ? 'Calculated from purchases because no matching deposit was supplied in the transaction log.' : 'Recorded DEPOSIT transactions.'}>
-              Funding: {formatCur(explicitDeposits || inferredDeposits)} {inferredDeposits > 0 ? '(inferred)' : '(recorded)'}
+              Funding: {formatFunding(explicitDeposits || inferredDeposits)} {inferredDeposits > 0 ? '(inferred)' : '(recorded)'}
             </span>
           </div>
         </div>
@@ -524,12 +564,12 @@ export default function Dashboard({
         <div className={`glass-card metric-card ${isUnrealizedGainPositive ? 'success' : 'loss'}`}>
           <span className="metric-label">Unrealized Gain / Loss</span>
           <span className="metric-value" style={{ color: isUnrealizedGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {formatCur(portfolioUnrealizedGain)}
+            {portfolioUnrealizedGain === null ? '—' : formatCur(portfolioUnrealizedGain)}
           </span>
           <div className="metric-change" style={{ marginTop: '2px' }}>
             <span className={isUnrealizedGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
               {isUnrealizedGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {formatPct(portfolioUnrealizedGainPct)}
+              {portfolioUnrealizedGainPct === null ? '—' : formatPct(portfolioUnrealizedGainPct)}
             </span>
           </div>
         </div>
@@ -705,7 +745,7 @@ export default function Dashboard({
 
       </div>
 
-      {valuationIncomplete && <p role="status">จำนวนหน่วยในตารางมาจากชีท ตัวเลขมูลค่าและกำไรในตารางอาจไม่ครบเมื่อราคาบางรายการยังไม่พร้อม</p>}
+      {valuationIncomplete && <p role="status">บางสินทรัพย์ยังขาดราคา สัดส่วนคิดจากมูลค่าที่ประเมินได้รวมเงินสด</p>}
       {/* Bottom Section: Holdings Table (Left) & Allocation Widget (Right) */}
       <div className="dashboard-bottom-grid" style={{ gap: '24px', gridTemplateColumns: 'minmax(0, 1fr)' }}>
         
@@ -729,11 +769,10 @@ export default function Dashboard({
               </div>
               <p>Numbers accept an exact value, <code>&gt;10</code>, <code>&lt;0</code>, or a range such as <code>5-20</code>. Percentage fields use percent values.</p>
               <div className="ledger-filter-grid">
-                {[
-                  ['symbol', 'Ticker'], ['shares', 'Shares'], ['avgCost', 'Avg Cost'], ['price', 'Last Price'], ['value', 'Market Value'],
-                  ['oneDayPct', '1D Gain %'], ['unrealizedPct', 'Unr. Gain %'], ['oneDayGain', '1D Gain'], ['unrealizedGain', 'Unr. Gain'], ['totalGainPct', 'Total Return %'], ['allocation', 'Allocation %']
-                ].map(([key, label]) => (
-                  <label key={key}>{label}<input value={ledgerFilters[key] || ''} onChange={event => setLedgerFilter(key, event.target.value)} placeholder={key === 'symbol' ? 'Search ticker' : 'e.g. >0'} /></label>
+                {ledgerFields.map(([key, label, money]) => (
+                  <label key={key}>{label}<input type={masked && money ? 'password' : 'text'} autoComplete="off"
+                    value={ledgerFilters[key] || ''} onChange={event => setLedgerFilter(key, event.target.value)}
+                    placeholder={key === 'symbol' ? 'Search ticker' : 'e.g. >0'} /></label>
                 ))}
               </div>
             </div>
@@ -781,13 +820,14 @@ export default function Dashboard({
               <tbody>
                 {filteredHoldings.length > 0 ? (
                   visibleHoldings.map((hold) => {
-                    const alloc = currentValue > 0 ? hold.currentValue / currentValue : 0;
                     const isStockGainPositive = hold.unrealizedGain >= 0;
                     const hasPrice = hold.currentPrice > 0;
+                    const alloc = hasPrice && currentValue > 0 ? hold.currentValue / currentValue : null;
+                    const shares = assetQuoteSymbols.has(hold.symbol) ? fractionalShares : standardShares;
                     return (
                       <tr key={hold.symbol}>
-                        <td style={{ fontWeight: '700', color: 'var(--color-accent)' }}>{hold.symbol}</td>
-                        <td>{masked ? '••••••' : hold.sharesOwned.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
+                        <td style={{ fontWeight: '700', color: 'var(--color-accent)' }}>{assetNameBySymbol[hold.symbol] ?? hold.symbol}</td>
+                        <td>{shares.format(hold.sharesOwned)}</td>
                         <td>{formatCur(hold.avgCost)}</td>
                         <td>{masked ? '••••••' : hold.currentPrice > 0 ? new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 4 }).format(hold.currentPrice * thbScale) : '—'}
                           {hold.currentPrice > 0 && manualNav[hold.symbol] && <small className="nav-price-hint">NAV · {manualNav[hold.symbol].date}</small>}
@@ -822,16 +862,7 @@ export default function Dashboard({
                         </td>
 
                         {/* Allocation Bar */}
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ flex: '1', backgroundColor: 'rgba(255, 255, 255, 0.05)', height: '6px', borderRadius: '3px', overflow: 'hidden', minWidth: '40px' }}>
-                              {!valuationIncomplete && <div style={{ backgroundColor: 'var(--color-primary)', height: '100%', width: `${alloc * 100}%` }} />}
-                            </div>
-                            <span style={{ fontSize: '12px', fontWeight: '600', width: '35px', textAlign: 'right' }}>
-                              {valuationIncomplete ? '—' : `${(alloc * 100).toFixed(0)}%`}
-                            </span>
-                          </div>
-                        </td>
+                        <td><AllocationBar weight={alloc} /></td>
                       </tr>
                     );
                   })
@@ -852,16 +883,7 @@ export default function Dashboard({
                     <td>-</td>
                     <td>-</td>
                     <td>-</td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div style={{ flex: '1', backgroundColor: 'rgba(255, 255, 255, 0.05)', height: '6px', borderRadius: '3px', overflow: 'hidden', minWidth: '40px' }}>
-                          {!valuationIncomplete && <div style={{ backgroundColor: 'var(--text-secondary)', height: '100%', width: `${(currentCash / currentValue) * 100}%` }} />}
-                        </div>
-                        <span style={{ fontSize: '12px', fontWeight: '600', width: '35px', textAlign: 'right' }}>
-                          {valuationIncomplete ? '—' : formatPct(currentCash / currentValue)}
-                        </span>
-                      </div>
-                    </td>
+                    <td><AllocationBar weight={currentValue > 0 ? currentCash / currentValue : null} color="var(--text-secondary)" /></td>
                   </tr>
                 )}
               </tbody>

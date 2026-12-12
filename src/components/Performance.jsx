@@ -26,7 +26,7 @@ function ReturnCell({ value, heatmap = false }) {
   </td>;
 }
 
-export default function Performance({ portfolioData, benchmarksList, onAddBenchmark, masked }) {
+export default function Performance({ portfolioData, benchmarksList, onAddBenchmark, masked, costSummary }) {
   const [method, setMethod] = useState('MWR');
   const [frequency, setFrequency] = useState('Monthly');
   const [benchmark, setBenchmark] = useState('SPY');
@@ -80,6 +80,7 @@ export default function Performance({ portfolioData, benchmarksList, onAddBenchm
     </header>
     <section className="glass-card">
       <h2 className="card-title">Total Return vs Benchmarks</h2>
+      {costSummary}
       <div className="gmail-import-controls" role="group" aria-label="วิธีคำนวณผลตอบแทน">
         {['MWR', 'TWR', 'SR'].map(option => <button key={option} type="button" className={`btn ${method === option ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={method === option} onClick={() => setMethod(option)}>{option}</button>)}
       </div>

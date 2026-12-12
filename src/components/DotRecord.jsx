@@ -6,7 +6,7 @@ const units = new Intl.NumberFormat('en-US', { maximumFractionDigits: 12 });
 
 const categories = ['หุ้น', 'กองทุน', 'ETF'];
 
-export default function DotRecord({ snapshot, busy, error, onRefresh, masked }) {
+export default function DotRecord({ snapshot, busy, error, onRefresh, masked, costSummary }) {
   const [filter, setFilter] = useState('');
   const [category, setCategory] = useState('ทั้งหมด');
 
@@ -30,6 +30,7 @@ export default function DotRecord({ snapshot, busy, error, onRefresh, masked }) 
       </div>
       {error && <p className="change-down" role="alert">{error}</p>}
       {snapshot && <>
+        {costSummary}
         {<div className="metrics-grid">
           {[...categories, 'อื่น ๆ'].map(name => {
             const group = trades.filter(trade => inCategory(trade, name));
@@ -60,7 +61,7 @@ export default function DotRecord({ snapshot, busy, error, onRefresh, masked }) 
                 <td>{trade.date || '—'}{trade.dateFromReference && ' *'}</td>
                 <td>{trade.symbol} · {trade.assetClass}</td>
                 <td>{trade.side}</td>
-                <td>{masked ? '••••••' : units.format(trade.units)}</td>
+                <td>{units.format(trade.units)}</td>
                 <td>{masked ? '••••••' : trade.netThb === null ? '—' : baht.format(trade.netThb)}</td>
                 <td>{masked ? '••••••' : trade.confirmedNet === null ? '—' : `${trade.currency} ${units.format(trade.confirmedNet)}`}</td>
                 <td>{trade.id}</td>

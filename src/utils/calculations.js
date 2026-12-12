@@ -1,3 +1,5 @@
+const shareRoundingTolerance = 1e-12;
+
 /**
  * Financial Calculations for Portfolio Tracker
  * Implements Money-Weighted Return (MWR / IRR) and Time-Weighted Return (TWR)
@@ -186,7 +188,7 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
         const revenue = tx.amount; // shares * price - fee
         cash += revenue;
         holdings[tx.symbol] = (holdings[tx.symbol] || 0) - tx.shares;
-        if (holdings[tx.symbol] <= 0.0001) {
+        if (holdings[tx.symbol] <= shareRoundingTolerance) {
           delete holdings[tx.symbol];
         }
       } else if (tx.type === 'DIVIDEND') {
@@ -339,7 +341,7 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
 /**
  * Calculates stock-by-stock performance details (Buy Cost, Sell Proceeds, Dividends, Unrealized & Total Profit/Loss)
  */
-export function calculateHoldingsPerformance(transactions, currentPrices) {
+export function calculateHoldingsPerformance(transactions, currentPrices, { includeClosed = false } = {}) {
   const performance = {};
   
   const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
@@ -375,7 +377,7 @@ export function calculateHoldingsPerformance(transactions, currentPrices) {
       const costOfSoldShares = tx.shares * p.avgCost;
       p.realizedGain += revenue - costOfSoldShares;
       p.sharesOwned = Math.max(0, p.sharesOwned - tx.shares);
-      if (p.sharesOwned <= 0.00001) {
+      if (p.sharesOwned <= shareRoundingTolerance) {
         p.sharesOwned = 0;
         p.avgCost = 0;
       }
@@ -403,7 +405,38 @@ export function calculateHoldingsPerformance(transactions, currentPrices) {
   });
 
   // Filter out assets that are completely liquidated and have 0 values
-  return Object.values(performance).filter(p => p.sharesOwned > 0 || Math.abs(p.totalGain) > 0.01);
+  return Object.values(performance).filter(p => includeClosed || p.sharesOwned > 0 || Math.abs(p.totalGain) > 0.01);
+}
+
+export function summarizeHoldings(holdings) {
+  let buyCost = 0;
+  let costBasis = 0;
+  let currentValue = 0;
+  let realized = 0;
+  let unrealized = 0;
+  let unpricedCost = 0;
+  let missingPrices = 0;
+
+  for (const holding of holdings) {
+    buyCost += holding.buyCost;
+    costBasis += holding.costBasis;
+    realized += holding.realizedGain + holding.dividends;
+    if (holding.sharesOwned > 0 && !(holding.currentPrice > 0)) {
+      unpricedCost += holding.costBasis;
+      missingPrices += 1;
+    } else {
+      currentValue += holding.currentValue;
+      unrealized += holding.unrealizedGain;
+    }
+  }
+
+  const coveredCost = buyCost - unpricedCost;
+  const canEstimateGain = coveredCost > 1e-8 || realized !== 0 || missingPrices === 0;
+  const totalGain = canEstimateGain ? realized + unrealized : null;
+  return {
+    buyCost, costBasis, currentValue, realized, unrealized, missingPrices, totalGain,
+    totalGainPct: coveredCost > 1e-8 ? totalGain / coveredCost : null,
+  };
 }
 
 /**

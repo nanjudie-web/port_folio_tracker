@@ -15,7 +15,7 @@ function change(value, prior, flow) {
   return { amount, rate: capital > 0 ? amount / capital : null };
 }
 
-export default function PortfolioOverview({ portfolio, formatMoney, lastSynced, category, missing, hasManualNav, realized, unrealized, twr, mwr, holdingsCount, fxBreakdown = [], masked, onToggleMask }) {
+export default function PortfolioOverview({ portfolio, formatMoney, formatFunding, lastSynced, category, missing, hasManualNav, realized, unrealized, twr, mwr, holdingsCount, fxBreakdown = [], masked, onToggleMask, costSummary }) {
   const [tab, setTab] = useState('Benchmark');
   const [range, setRange] = useState('ALL');
   const [fxPage, setFxPage] = useState(0);
@@ -61,7 +61,14 @@ export default function PortfolioOverview({ portfolio, formatMoney, lastSynced, 
       <h3>{card.label}</h3>
       <strong>{money(card.total)}</strong>
       {card.partial > 0 && <small>มูลค่าที่ประเมินได้ · ขาดราคา {card.partial} สินทรัพย์</small>}
-      {[[last ? `วันล่าสุด · ${last.date}` : 'วันล่าสุด', daily(last, previous)], [previous ? `วันก่อน · ${previous.date}` : 'วันก่อน', daily(previous, earlier)], [range, rangeGain]].map(([label, row], index) => (
+      <div className="overview-range">
+        <small>{range === 'ALL' ? 'กำไร/ขาดทุนสะสม' : `กำไร/ขาดทุน · ${range}`}</small>
+        <div className={`overview-range-figures ${rangeGain?.amount > 0 ? 'change-up' : rangeGain?.amount < 0 ? 'change-down' : ''}`}>
+          <strong>{Number.isFinite(rangeGain?.rate) ? pct.format(rangeGain.rate) : '—'}</strong>
+          {Number.isFinite(rangeGain?.amount) && <span>{money(rangeGain.amount)}</span>}
+        </div>
+      </div>
+      {[[last ? `วันล่าสุด · ${last.date}` : 'วันล่าสุด', daily(last, previous)], [previous ? `วันก่อน · ${previous.date}` : 'วันก่อน', daily(previous, earlier)]].map(([label, row], index) => (
         <div className="overview-change" key={index}>
           <span className={row?.amount > 0 ? 'change-up' : row?.amount < 0 ? 'change-down' : undefined}>
             {money(row?.amount)}{Number.isFinite(row?.rate) ? ` (${pct.format(row.rate)})` : ''}
@@ -73,7 +80,7 @@ export default function PortfolioOverview({ portfolio, formatMoney, lastSynced, 
   }
 
   const detail = {
-    'Key Stats': [['จำนวนสินทรัพย์', holdingsCount], ['เงินสดในพอร์ต', money(currentCash)], ['เงินเข้าพอร์ต', money(totalDeposits)], ['เงินออกจากพอร์ต', money(totalWithdrawals)]],
+    'Key Stats': [['จำนวนสินทรัพย์', holdingsCount], ['เงินสดในพอร์ต', money(currentCash)], ['เงินเข้าพอร์ต', formatFunding(totalDeposits)], ['เงินออกจากพอร์ต', formatFunding(totalWithdrawals)]],
     'P&L Breakdown': [['กำไร/ขาดทุนที่รับรู้และปันผล', money(realized)], ['กำไร/ขาดทุนที่ยังไม่รับรู้ (เฉพาะที่มีราคา)', money(unrealized)], ['กำไร/ขาดทุนที่ประเมินได้', money(realized + unrealized)]],
     'Gains & Returns': [['TWR · ทั้งช่วง', Number.isFinite(twr) ? pct.format(twr) : '—'], ['MWR · ทั้งช่วง', Number.isFinite(mwr) ? pct.format(mwr) : '—'], ['Simple Return · ทั้งช่วง', (() => {
       const result = tab === 'Gains & Returns' ? periodReturn(history, cashFlows, history[0]?.date, last?.date, 'SR') : null;
@@ -95,6 +102,7 @@ export default function PortfolioOverview({ portfolio, formatMoney, lastSynced, 
         </button>
       </div>
     </div>
+    {costSummary}
     {tab === 'Benchmark' ? <div className="overview-values">{cards.map(summary)}</div>
       : <dl className="overview-values">{detail[tab].map(([label, value]) => <div key={label} className="overview-value">
         <dt>{label}</dt><dd><strong>{value}</strong></dd>
