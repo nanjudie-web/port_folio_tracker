@@ -367,7 +367,7 @@ export default function Dashboard({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '20px', borderBottom: '1px solid var(--border-color)', paddingBottom: '20px' }}>
         <div>
           <h1 style={{ fontSize: '32px', fontWeight: '800', fontFamily: 'var(--font-heading)', letterSpacing: '-0.03em' }}>
-            หุ้นล้านเด้ง Dashboard
+            ไฮโซนันต์888 Dashboard
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginTop: '4px' }}>
             Multi-currency tracking, MWR & TWR metrics, and Google Sheets integration.
