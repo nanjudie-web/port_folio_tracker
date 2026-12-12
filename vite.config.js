@@ -2,6 +2,13 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { cwd } from 'node:process'
 import { answerPortfolioQuestion } from './api/ai.js'
+import goldSpot from './api/gold-spot.js'
+
+const localGoldSpot = {
+  name: 'local-gold-spot',
+  configureServer(server) { server.middlewares.use('/api/gold-spot', goldSpot) },
+  configurePreviewServer(server) { server.middlewares.use('/api/gold-spot', goldSpot) },
+}
 
 function localPortfolioAi(apiKey) {
   return {
@@ -33,7 +40,8 @@ function localPortfolioAi(apiKey) {
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), localPortfolioAi(loadEnv(mode, cwd(), 'OPENAI_').OPENAI_API_KEY)],
+  cacheDir: 'node_modules/.vite-portfolio',
+  plugins: [react(), localGoldSpot, localPortfolioAi(loadEnv(mode, cwd(), 'OPENAI_').OPENAI_API_KEY)],
   server: {
     proxy: {
       '/api/yahoo': {
