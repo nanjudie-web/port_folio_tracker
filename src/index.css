@@ -906,6 +906,7 @@ body { background: var(--bg-main); }
 .asset-return-card { gap: 12px; min-width: 0; }
 .asset-return-card > .metric-label { font-size: 16px; line-height: 1.35; }
 .asset-balance { display: grid; gap: 3px; }
+.asset-funding { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
 .asset-balance dt { color: var(--text-secondary); font-size: 12px; }
 .asset-balance dd { font-size: 21px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .asset-balance .asset-allocation-weight { font-size: 14px; }
@@ -973,7 +974,7 @@ body { background: var(--bg-main); }
     border-radius: 7px;
   }
   .main-content {
-    padding: 12px max(12px, env(safe-area-inset-right)) calc(82px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    padding: 12px max(12px, env(safe-area-inset-right)) calc(132px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     overflow: visible;
   }
   .glass-card { padding: 12px; }
@@ -986,6 +987,12 @@ body { background: var(--bg-main); }
   .metric-card > span, .metric-card > div { flex-wrap: wrap; }
   .overview-value { padding: 10px; }
   .overview-value strong { overflow-wrap: anywhere; }
+  .portfolio-cost, .portfolio-total-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .portfolio-total-metrics > div:last-child { grid-column: 2; grid-row: 1; }
+  .portfolio-total-metrics dd, .portfolio-cost dd, .asset-funding dd {
+    font-size: clamp(15px, 4.4vw, 19px);
+    overflow-wrap: anywhere;
+  }
   .chart-container { height: auto; min-height: 235px; }
   .table-container { max-width: 100%; overscroll-behavior-inline: contain; }
   .data-table { min-width: max-content; }
