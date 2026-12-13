@@ -70,7 +70,7 @@ export default function Dashboard({
   benchmarksList = [],
   onAddBenchmark
 }) {
-  const { history, cashFlows, currentValue, currentInvested, currentDividends, currentCash, explicitDeposits = 0, inferredDeposits = 0 } = portfolioData;
+  const { history, cashFlows, currentValue, currentInvested, currentDividends, currentCash, inferredDeposits = 0 } = portfolioData;
   const [sheetInput, setSheetInput] = useState('');
   
   // Interactive Options States
@@ -92,14 +92,7 @@ export default function Dashboard({
 
   const totalGain = currentValue - currentInvested;
   
-  // Calculate total return percentage relative to net invested to show correct performance
-  const totalDeposits = portfolioData.totalDeposits || currentInvested || 0;
-  const totalWithdrawals = portfolioData.totalWithdrawals || 0;
-  const netInvested = totalDeposits - totalWithdrawals;
-  
-  const totalGainPct = netInvested > 0 
-    ? totalGain / netInvested 
-    : (totalDeposits > 0 ? totalGain / totalDeposits : 0);
+  const totalGainPct = currentInvested > 0 ? totalGain / currentInvested : null;
     
   const isGainPositive = totalGain >= 0;
 
@@ -197,7 +190,6 @@ export default function Dashboard({
   const pricedHoldings = holdingsPerformance.filter(holding => holding.currentPrice > 0);
   const realizedGain = allHoldingsPerformance.reduce((total, holding) => total + holding.realizedGain + holding.dividends, 0);
   const pricedUnrealizedGain = pricedHoldings.reduce((total, holding) => total + holding.unrealizedGain, 0);
-  const overviewGain = realizedGain + pricedUnrealizedGain;
   const hasValuation = pricedHoldings.length > 0 || currentCash > 0;
   const hasManualNav = pricedHoldings.some(holding => manualNav[holding.symbol]);
   const fxBreakdown = useMemo(() => calculateFxBreakdown(transactions, holdingsPerformance, marketQuotes ?? {}, latestSnap?.date),
@@ -513,12 +505,12 @@ export default function Dashboard({
           <span>รวมเงินสด {formatCur(currentCash)}{valuationIncomplete && ` · ขาดราคา ${holdingsPerformance.length - pricedHoldings.length} สินทรัพย์`}</span>
         </div>
         <div className="glass-card metric-card">
-          <span className="metric-label">{valuationIncomplete ? 'กำไร / ขาดทุนที่ประเมินได้' : 'กำไร / ขาดทุนภาพรวม'}</span>
-          <span className={`metric-value ${overviewGain >= 0 ? 'change-up' : 'change-down'}`}>{formatCur(overviewGain)}</span>
+          <span className="metric-label">กำไร/ขาดทุนเทียบเงินลงทุนสุทธิ</span>
+          <span className={`metric-value ${isGainPositive ? 'change-up' : 'change-down'}`}>{valuationIncomplete ? '—' : formatCur(totalGain)}</span>
         </div>
         {[
-          ['กำไรจากราคา · USD', fxReturns.priceReturn],
-          ['กำไรรวมค่าเงิน · THB', fxReturns.returnWithFx],
+          ['ผลจากราคาของที่ยังถือ (USD)', fxReturns.priceReturn],
+          ['ผลตอบแทนของที่ยังถือรวมค่าเงิน (THB)', fxReturns.returnWithFx],
         ].map(([label, rate]) => (
           <div className="glass-card metric-card" key={label}>
             <span className="metric-label" title="กำไร/ขาดทุนที่ยังไม่รับรู้ของสินทรัพย์ USD ที่มีข้อมูลครบ">{label}</span>
@@ -526,7 +518,7 @@ export default function Dashboard({
           </div>
         ))}
         <div className="glass-card metric-card overview-fx-only">
-          <span className="metric-label" title="ผลจากอัตราแลกเปลี่ยนของหุ้นและ ETF สกุล USD ที่ยังถือ">กำไร / ขาดทุนจากค่าเงิน</span>
+          <span className="metric-label" title="ผลจากอัตราแลกเปลี่ยนของหุ้นและ ETF สกุล USD ที่ยังถือ">ผลจากค่าเงินของที่ยังถือ</span>
           <span className={`metric-value ${fxReturns.fxGain > 0 ? 'change-up' : fxReturns.fxGain < 0 ? 'change-down' : ''}`}>
             {fxReturns.fxGain === null ? '—' : formatCur(fxReturns.fxGain)}
           </span>
@@ -541,8 +533,8 @@ export default function Dashboard({
           <span className="metric-value">{formatCur(currentValue)}</span>
           <div style={{ display: 'flex', gap: '10px', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
             <span>Cash: {formatCur(currentCash)}</span>
-            <span title={inferredDeposits > 0 ? 'Calculated from purchases because no matching deposit was supplied in the transaction log.' : 'Recorded DEPOSIT transactions.'}>
-              Funding: {formatFunding(explicitDeposits || inferredDeposits)} {inferredDeposits > 0 ? '(inferred)' : '(recorded)'}
+            <span title={inferredDeposits > 0 ? 'รวมเงินเข้าที่ระบบอนุมานจากรายการซื้อขาย' : 'เงินเข้าพอร์ตหักเงินที่ถอนออก'}>
+              เงินลงทุนสุทธิ {formatFunding(currentInvested)}
             </span>
           </div>
         </div>
@@ -577,7 +569,7 @@ export default function Dashboard({
 
         {/* Total Gain / Loss */}
         <div className={`glass-card metric-card ${isGainPositive ? 'success' : 'loss'}`}>
-          <span className="metric-label">Total Return</span>
+          <span className="metric-label">ผลตอบแทนเทียบเงินลงทุนสุทธิ</span>
           <span className="metric-value" style={{ color: isGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
             {formatPct(totalGainPct)}
           </span>

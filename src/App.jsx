@@ -263,16 +263,28 @@ export default function App() {
     (assetSnapshot?.[asset].trades.length ?? 0) > assetTransactions[asset].length);
   const goldQuote = customAssets[assetPortfolios.gold.symbol];
   const latestPrices = portfolioData.history.at(-1)?.resolvedPrices;
-  const holdingsByGroup = useMemo(() => Object.fromEntries(Object.entries(portfolioGroups).map(([group, { classes }]) => [
-    group, calculateHoldingsPerformance(transactions.filter(trade => classes.includes(trade.assetClass)),
-      latestPrices ?? {}, { includeClosed: true }),
-  ])), [transactions, latestPrices]);
+  const transactionsByGroup = useMemo(() => Object.fromEntries(Object.entries(portfolioGroups).map(([group, { classes }]) => [
+    group, transactions.filter(trade => classes.includes(trade.assetClass)),
+  ])), [transactions]);
+  const holdingsByGroup = useMemo(() => Object.fromEntries(Object.entries(transactionsByGroup).map(([group, trades]) => [
+    group, calculateHoldingsPerformance(trades, latestPrices ?? {}, { includeClosed: true }),
+  ])), [transactionsByGroup, latestPrices]);
+  const fundingByGroup = useMemo(() => {
+    if (category !== 'ทั้งหมด' || activeTab !== 'dashboard') return {};
+    return Object.fromEntries(Object.entries(transactionsByGroup).map(([group, trades]) => {
+      const { currentInvested, currentCash } = calculateDailyPortfolio(trades, {}, []);
+      return [group, { currentInvested, currentCash }];
+    }));
+  }, [activeTab, category, transactionsByGroup]);
   const portfolioTotals = summarizeHoldings(Object.values(holdingsByGroup).flat());
   const groupValuations = Object.fromEntries(Object.entries(holdingsByGroup).map(([id, holdings]) => {
     const isAlternative = assetKeys.includes(id);
     const incomplete = isAlternative && (assetsWithMissingAmounts.includes(id) || Boolean(assetSnapshot?.[id].skipped));
+    const { currentInvested, currentCash } = fundingByGroup[id] ?? portfolioData;
     return [id, {
       ...summarizeHoldings(holdings),
+      currentInvested,
+      currentCash,
       label: portfolioGroups[id].label,
       available: isAlternative ? Boolean(assetSnapshot) : Boolean(snapshot),
       incomplete,
@@ -348,7 +360,7 @@ export default function App() {
     ? `${assetSheetError}${assetSnapshot ? ' · ใช้ข้อมูลจากการซิงก์ครั้งล่าสุด' : ' · ยอดรวมยังไม่รวมทองและ BTC'}`
     : assetSheetBusy && !assetSnapshot ? 'กำลังโหลด BTC_GOLD…' : '';
   const viewError = selectedAsset ? assetSheetError : sheetSyncError;
-  const costSummary = <PortfolioCostSummary totals={portfolioTotals} masked={masked}
+  const costSummary = <PortfolioCostSummary currentInvested={portfolioData.currentInvested} buys={portfolioTotals.buyCost} masked={masked}
     scope={activeTab === 'transactions' ? 'Dot record' : category} />;
 
   return (
@@ -502,13 +514,14 @@ export default function App() {
               <ManualNav symbol={symbol} entry={manualNav[symbol]} today={today} onSave={updateNav} onRemove={symbol => updateNav(symbol, null)} />
             ) : undefined}
             portfolioSummary={category === 'ทั้งหมด' && (
-              <PortfolioReturnSummary totals={portfolioTotals} cash={portfolioData.currentCash} masked={masked}
+              <PortfolioReturnSummary totals={portfolioTotals} portfolio={portfolioData} masked={masked}
                 valuations={groupValuations} />
             )}
             assetSummary={selectedAsset && <AssetReturnCards valuations={{ [selectedAsset]: groupValuations[selectedAsset] }}
               masked={masked} showGoldQuote={selectedAsset === 'gold'} />}
           />
-          {selectedAsset && <AssetPortfolio asset={selectedAsset} portfolio={assetSnapshot[selectedAsset]} transactions={assetTransactions[selectedAsset]} masked={masked} />}
+          {selectedAsset && <AssetPortfolio asset={selectedAsset} portfolio={assetSnapshot[selectedAsset]}
+            transactions={assetTransactions[selectedAsset]} masked={masked} />}
           </>
         )}
 
