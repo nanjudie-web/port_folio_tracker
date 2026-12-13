@@ -52,9 +52,10 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
     const net = last ? last.totalInvested - (opening?.totalInvested ?? 0) : 0;
     const rangeGain = change(card.value(last), opening ? card.value(opening) : 0, net);
     if (rangeGain) {
-      const contributions = cashFlows.filter(flow => (!cutoff || flow.date >= cutoff) && flow.date <= last.date)
-        .reduce((sum, flow) => sum + Math.max(-flow.amount, 0), 0);
-      const basis = (opening ? card.value(opening) : 0) + contributions;
+      const basis = range === 'ALL' ? last.totalInvested
+        : (opening ? card.value(opening) : 0) + cashFlows
+          .filter(flow => (!cutoff || flow.date >= cutoff) && flow.date <= last.date)
+          .reduce((sum, flow) => sum + Math.max(-flow.amount, 0), 0);
       rangeGain.rate = basis > 0 ? rangeGain.amount / basis : null;
     }
     return <article key={card.label} className="overview-value">
@@ -62,7 +63,7 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
       <strong>{money(card.total)}</strong>
       {card.partial > 0 && <small>มูลค่าที่ประเมินได้ · ขาดราคา {card.partial} สินทรัพย์</small>}
       <div className="overview-range">
-        <small>{range === 'ALL' ? 'กำไร/ขาดทุนสะสม' : `กำไร/ขาดทุน · ${range}`}</small>
+        <small>{range === 'ALL' ? 'กำไร/ขาดทุนเทียบเงินลงทุนสุทธิ' : `กำไร/ขาดทุน · ${range}`}</small>
         <div className={`overview-range-figures ${rangeGain?.amount > 0 ? 'change-up' : rangeGain?.amount < 0 ? 'change-down' : ''}`}>
           <strong>{Number.isFinite(rangeGain?.rate) ? pct.format(rangeGain.rate) : '—'}</strong>
           {Number.isFinite(rangeGain?.amount) && <span>{money(rangeGain.amount)}</span>}
