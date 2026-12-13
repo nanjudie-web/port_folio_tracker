@@ -939,9 +939,10 @@ body { background: var(--bg-main); }
 @media (max-width: 520px) { .portfolio-overview-metrics { grid-template-columns: minmax(0, 1fr); } }
 .portfolio-privacy-controls { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .portfolio-privacy-controls .btn { padding: 6px 10px; font-size: 12px; }
-.allocation-side { display: grid; gap: 12px; min-width: 0; }
+.allocation-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.allocation-side > * { min-width: 0; }
 .allocation-side .ai-assistant { margin: 0; }
-.allocation-group-control { flex-wrap: wrap; width: fit-content; margin-bottom: 12px; }
+.allocation-group-control { flex-wrap: wrap; width: fit-content; max-width: 100%; margin-bottom: 12px; }
 .main-content, .performance-page, .performance-page > *, .allocation-charts > *, .dashboard-bottom-grid > *,
 .table-container, .chart-container { min-width: 0; }
 
