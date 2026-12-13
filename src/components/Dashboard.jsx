@@ -109,15 +109,16 @@ export default function Dashboard({
   const thbScale = fixedSheet ? (currency === 'THB' ? 1 : 1 / thbRate) : (currency === 'THB' ? thbRate : 1);
 
   // Formatting helpers
+  const isFundCategory = category === 'กองทุน / ETF';
+  const unitCostLabel = isFundCategory ? 'NAV ต้นทุน' : 'Avg Cost';
   const currencyFormatter = useMemo(() => new Intl.NumberFormat('en-US', {
     style: 'currency', currency, maximumFractionDigits: 0,
   }), [currency]);
   const preciseMoney = useMemo(() => new Intl.NumberFormat('en-US', {
-    style: 'currency', currency,
+    style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2,
   }), [currency]);
-  const formatCur = val => masked ? '••••••' : currencyFormatter.format(val * thbScale);
-  const formatFunding = val => category === assetPortfolios.gold.label && !masked
-    ? preciseMoney.format(val * thbScale) : formatCur(val);
+  const formatCur = (val, formatter = currencyFormatter) => masked ? '••••••' : formatter.format(val * thbScale);
+  const formatFunding = val => formatCur(val, category === assetPortfolios.gold.label ? preciseMoney : currencyFormatter);
 
   const formatPct = (val) => {
     if (!Number.isFinite(val)) return '—';
@@ -227,7 +228,7 @@ export default function Dashboard({
   };
 
   const sortedHoldings = useMemo(() => {
-    const sorted = category === 'กองทุน / ETF'
+    const sorted = isFundCategory
       ? holdingsPerformance.filter(holding => standardShares.format(holding.sharesOwned) !== emptyShares)
       : [...holdingsPerformance];
     sorted.sort((a, b) => {
@@ -262,7 +263,7 @@ export default function Dashboard({
       return sortAsc ? valA - valB : valB - valA;
     });
     return sorted;
-  }, [category, holdingsPerformance, sortCol, sortAsc]);
+  }, [isFundCategory, holdingsPerformance, sortCol, sortAsc]);
 
   const filteredHoldings = useMemo(() => {
     const numericMatches = (value, query) => {
@@ -770,7 +771,7 @@ export default function Dashboard({
               <p>Numbers accept an exact value, <code>&gt;10</code>, <code>&lt;0</code>, or a range such as <code>5-20</code>. Percentage fields use percent values.</p>
               <div className="ledger-filter-grid">
                 {ledgerFields.map(([key, label, money]) => (
-                  <label key={key}>{label}<input type={masked && money ? 'password' : 'text'} autoComplete="off"
+                  <label key={key}>{key === 'avgCost' ? unitCostLabel : label}<input type={masked && money ? 'password' : 'text'} autoComplete="off"
                     value={ledgerFilters[key] || ''} onChange={event => setLedgerFilter(key, event.target.value)}
                     placeholder={key === 'symbol' ? 'Search ticker' : 'e.g. >0'} /></label>
                 ))}
@@ -788,7 +789,7 @@ export default function Dashboard({
                     Symbol {sortCol === 'SYMBOL' && (sortAsc ? '▲' : '▼')}
                   </th>
                   <th onClick={() => handleSort('SHARES')} style={{ cursor: 'pointer' }}>Shares</th>
-                  <th onClick={() => handleSort('AVG_COST')} style={{ cursor: 'pointer' }}>Avg Cost</th>
+                  <th onClick={() => handleSort('AVG_COST')} style={{ cursor: 'pointer' }}>{unitCostLabel}</th>
                   <th onClick={() => handleSort('PRICE')} style={{ cursor: 'pointer' }}>Last Price</th>
                   <th 
                     onClick={() => handleSort('VALUE')} 
@@ -822,15 +823,21 @@ export default function Dashboard({
                   visibleHoldings.map((hold) => {
                     const isStockGainPositive = hold.unrealizedGain >= 0;
                     const hasPrice = hold.currentPrice > 0;
+                    const marketQuote = manualNav[hold.symbol] ? null : marketQuotes?.[hold.symbol];
+                    const wealthxNavDate = marketQuote?.latestNavDate;
                     const alloc = hasPrice && currentValue > 0 ? hold.currentValue / currentValue : null;
                     const shares = assetQuoteSymbols.has(hold.symbol) ? fractionalShares : standardShares;
                     return (
                       <tr key={hold.symbol}>
                         <td style={{ fontWeight: '700', color: 'var(--color-accent)' }}>{assetNameBySymbol[hold.symbol] ?? hold.symbol}</td>
                         <td>{shares.format(hold.sharesOwned)}</td>
-                        <td>{formatCur(hold.avgCost)}</td>
+                        <td>{formatCur(hold.avgCost, isFundCategory ? preciseMoney : currencyFormatter)}</td>
                         <td>{masked ? '••••••' : hold.currentPrice > 0 ? new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 4 }).format(hold.currentPrice * thbScale) : '—'}
-                          {hold.currentPrice > 0 && manualNav[hold.symbol] && <small className="nav-price-hint">NAV · {manualNav[hold.symbol].date}</small>}
+                          {hasPrice && wealthxNavDate && <small className="nav-price-hint">WealthX NAV · {wealthxNavDate}</small>}
+                          {hasPrice && marketQuote?.fromCache && <small className="nav-price-hint">
+                            ราคาที่บันทึกไว้{!wealthxNavDate && ` · ${marketQuote.latestQuoteDate}`}
+                          </small>}
+                          {hasPrice && manualNav[hold.symbol] && <small className="nav-price-hint">NAV · {manualNav[hold.symbol].date}</small>}
                           {renderNavEditor?.(hold.symbol)}
                         </td>
                         <td style={{ fontWeight: '600' }}>{hold.currentPrice > 0 ? formatCur(hold.currentValue) : '—'}</td>

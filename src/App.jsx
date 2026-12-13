@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   LayoutDashboard, 
   ListTodo, 
@@ -25,6 +25,8 @@ import AssetPortfolio, { AssetReturnCards, PortfolioCostSummary, PortfolioReturn
 import { ASSET_SHEET_URL, assetPortfolios, assetQuoteSymbols, fetchAssetPortfolios, goldSpotComparison, toAssetTransaction } from './utils/assetPortfolios';
 import ManualNav from './components/ManualNav';
 import { applyManualNav, NAV_KEY } from './utils/manualNav';
+import { fetchWealthxNav, wealthxFundIds } from './utils/wealthxNav';
+import { cacheQuote, readCachedQuote } from './utils/marketQuoteCache';
 import { periodReturn } from './utils/periodReturns';
 
 const assetKeys = Object.keys(assetPortfolios);
@@ -63,7 +65,7 @@ export default function App() {
   // State for live market prices of holdings and benchmarks.
   const [customAssets, setCustomAssets] = useState({});
   const [pendingFetches, setPendingFetches] = useState([]);
-  const [fetchError, setFetchError] = useState('');
+  const requestedQuotes = useRef(new Set());
 
   // Currency conversion state
   const [currency, setCurrency] = useState('THB');
@@ -99,6 +101,10 @@ export default function App() {
     setCustomAssets(previous => {
       const next = { ...previous };
       delete next[assetPortfolios.gold.symbol];
+      for (const symbol of Object.keys(wealthxFundIds)) delete next[symbol];
+      for (const [symbol, quote] of Object.entries(next)) {
+        if (quote.failed || quote.fromCache) delete next[symbol];
+      }
       return next;
     });
     setRefreshCount(count => count + 1);
@@ -162,37 +168,38 @@ export default function App() {
   }, [transactions]);
   const fundSymbols = useMemo(() => new Set(transactions.filter(trade => trade.assetClass === 'กองทุน').map(trade => trade.symbol)), [transactions]);
 
-  // Dynamic fetcher for custom holdings & benchmarks
+  const requiredQuoteSymbols = useMemo(() => [...new Set([
+    'THB=X', ...benchmarksList.map(benchmark => benchmark.symbol), ...uniqueSymbols,
+  ])], [benchmarksList, uniqueSymbols]);
+
   useEffect(() => {
-    const benchmarkSymbols = benchmarksList.map(b => b.symbol);
-    const allRequiredSymbols = [...new Set(['THB=X', ...benchmarkSymbols, ...uniqueSymbols])];
-
-    const toFetch = allRequiredSymbols.filter(sym => 
-      !customAssets[sym] && 
-      !pendingFetches.includes(sym)
-    );
-
+    const requested = requestedQuotes.current;
+    const toFetch = requiredQuoteSymbols.filter(sym => !customAssets[sym] && !requested.has(sym));
     if (toFetch.length > 0) {
+      for (const sym of toFetch) requested.add(sym);
       void Promise.resolve().then(async () => {
         setPendingFetches(prev => [...prev, ...toFetch]);
-        setFetchError('');
 
         const queue = [...toFetch];
         const worker = async () => {
           while (queue.length > 0) {
             const sym = queue.shift();
             if (!sym) return;
+            const isWealthxFund = Object.hasOwn(wealthxFundIds, sym);
             try {
-              const data = await (sym === assetPortfolios.gold.symbol ? fetchGoldMarketData() : fetchYahooFinanceData(sym));
+              const data = await (isWealthxFund ? fetchWealthxNav(sym) :
+                sym === assetPortfolios.gold.symbol ? fetchGoldMarketData() : fetchYahooFinanceData(sym));
+              cacheQuote(sym, data);
               setCustomAssets(prev => ({ ...prev, [sym]: data }));
             } catch (err) {
               console.error(`Failed to fetch market data for ${sym}:`, err);
+              const fallback = readCachedQuote(sym);
               setCustomAssets(prev => ({
                 ...prev,
-                [sym]: { name: `${sym} (Failed)`, prices: {}, latestPrice: 0, failed: true }
+                [sym]: fallback ?? { name: sym, prices: {}, latestPrice: 0, failed: true }
               }));
-              setFetchError(`Could not resolve market data for "${sym}". Please verify the symbol is correct.`);
             } finally {
+              requested.delete(sym);
               setPendingFetches(prev => prev.filter(s => s !== sym));
             }
           }
@@ -200,16 +207,16 @@ export default function App() {
         await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));
       });
     }
-  }, [uniqueSymbols, benchmarksList, customAssets, pendingFetches]);
+  }, [requiredQuoteSymbols, customAssets]);
 
-  // 5. Merge only live price series. If a feed fails, do not fall back to a
-  // simulated quote; the UI should remain honest about unavailable market data.
+  // Merge market and cached price series before applying manually entered NAVs.
   const mergedPrices = useMemo(() => {
     const merged = {};
 
     // Merge fetched asset prices
     Object.entries(customAssets).forEach(([symbol, assetData]) => {
       if (symbol === 'THB=X' || assetData.failed || !['USD', 'THB'].includes(assetData.currency)) return;
+      if (assetData.fromCache && fundSymbols.has(symbol) && manualNav[symbol]) return;
       const isAssetQuote = assetQuoteSymbols.has(symbol);
       if (isAssetQuote && !uniqueSymbols.includes(symbol) && !benchmarksList.some(benchmark => benchmark.symbol === symbol)) return;
       Object.entries(assetData.prices).forEach(([date, price]) => {
@@ -277,7 +284,8 @@ export default function App() {
     }];
   }));
   const navFunds = Object.keys(portfolioData.holdings).filter(symbol =>
-    fundSymbols.has(symbol) && !Object.values(customAssets[symbol]?.prices ?? {}).some(price => price > 0));
+    fundSymbols.has(symbol) && (customAssets[symbol]?.fromCache ||
+      !Object.values(customAssets[symbol]?.prices ?? {}).some(price => price > 0)));
 
   function updateNav(symbol, entry) {
     const next = { ...manualNav };
@@ -317,6 +325,12 @@ export default function App() {
   };
 
   const isSyncing = pendingFetches.length > 0 || isSheetSyncing;
+  const cachedQuotes = requiredQuoteSymbols.filter(symbol => customAssets[symbol]?.fromCache).length;
+  const unavailableQuotes = requiredQuoteSymbols.filter(symbol => customAssets[symbol]?.failed).length;
+  const quoteStatus = [
+    cachedQuotes > 0 && `ใช้ราคาที่บันทึกไว้ ${cachedQuotes} รายการ`,
+    unavailableQuotes > 0 && `ดึงราคาตลาดไม่ได้ ${unavailableQuotes} รายการ`,
+  ].filter(Boolean).join(' · ');
   const sourceRows = (snapshot?.trades ?? []).filter(row => assetInCategory(row.assetClass, category));
   const extraRows = assetsInView.flatMap(asset => assetSnapshot?.[asset].trades ?? []);
   const skippedAssetRows = assetsInView.reduce((total, asset) => total + (assetSnapshot?.[asset].skipped ?? 0), 0);
@@ -356,10 +370,10 @@ export default function App() {
             </div>
           )}
 
-          {fetchError && (
+          {quoteStatus && (
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.15)', marginBottom: '20px', fontSize: '11px', color: 'var(--color-error)' }}>
               <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-              <div>{fetchError}</div>
+              <div>{quoteStatus}</div>
             </div>
           )}
 

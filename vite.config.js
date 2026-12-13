@@ -1,13 +1,29 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
-import { cwd } from 'node:process'
+import { cwd, env } from 'node:process'
 import { answerPortfolioQuestion } from './api/ai.js'
 import goldSpot from './api/gold-spot.js'
+import fundNav from './api/fund-nav.js'
 
 const localGoldSpot = {
   name: 'local-gold-spot',
   configureServer(server) { server.middlewares.use('/api/gold-spot', goldSpot) },
   configurePreviewServer(server) { server.middlewares.use('/api/gold-spot', goldSpot) },
+}
+
+function useFundNav(server) {
+  server.middlewares.use('/api/fund-nav', (req, res) => {
+    if (env.PORTFOLIO_OFFLINE_NAV !== '1') return fundNav(req, res)
+    res.statusCode = 503
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.end(JSON.stringify({ error: 'WealthX NAV is disabled for this local session' }))
+  })
+}
+
+const localFundNav = {
+  name: 'local-fund-nav',
+  configureServer: useFundNav,
+  configurePreviewServer: useFundNav,
 }
 
 function localPortfolioAi(apiKey) {
@@ -41,7 +57,7 @@ function localPortfolioAi(apiKey) {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   cacheDir: 'node_modules/.vite-portfolio',
-  plugins: [react(), localGoldSpot, localPortfolioAi(loadEnv(mode, cwd(), 'OPENAI_').OPENAI_API_KEY)],
+  plugins: [react(), localGoldSpot, localFundNav, localPortfolioAi(loadEnv(mode, cwd(), 'OPENAI_').OPENAI_API_KEY)],
   server: {
     proxy: {
       '/api/yahoo': {

@@ -904,6 +904,7 @@ body { background: var(--bg-main); }
 .portfolio-cost dd { font-size: 17px; }
 .asset-return-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
 .asset-return-card { gap: 12px; min-width: 0; }
+.asset-return-card > .metric-label { font-size: 16px; line-height: 1.35; }
 .asset-balance { display: grid; gap: 3px; }
 .asset-balance dt { color: var(--text-secondary); font-size: 12px; }
 .asset-balance dd { font-size: 21px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
