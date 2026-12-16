@@ -1,0 +1,41 @@
+name: Refresh Finnomena NAV
+
+on:
+  schedule:
+    - cron: '43 1 * * 2-6'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/finnomena-nav.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: finnomena-nav
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/update-finnomena-nav.js
+      - name: Save updated NAV history
+        shell: bash
+        run: |
+          if git diff --quiet -- data/finnomena-nav.json; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/finnomena-nav.json
+          git commit -m 'Refresh Finnomena NAV history'
+          git pull --rebase origin main
+          git push origin HEAD:main
