@@ -915,6 +915,9 @@ body { background: var(--bg-main); }
 .ledger-allocation-track { flex: 1; min-width: 40px; height: 6px; border-radius: 3px; background: var(--border-color); overflow: hidden; }
 .ledger-allocation-track > div { height: 100%; }
 .ledger-allocation > span { min-width: 45px; text-align: right; }
+.ledger-weight { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger-target { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); }
+.ledger-target .input-field { width: 4.5rem; padding: 6px 8px; text-align: right; font-variant-numeric: tabular-nums; }
 .asset-return-metrics { display: flex; flex-wrap: wrap; gap: 12px 28px; border-top: 1px solid var(--border-color); padding-top: 12px; }
 .asset-return-figures { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13px; }
 .asset-return-kpi, .asset-quote { display: grid; align-content: start; gap: 4px; min-width: 0; line-height: 1.45; }
