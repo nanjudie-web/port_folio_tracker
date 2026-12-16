@@ -1,4 +1,4 @@
-import { wealthxFundIds } from '../src/utils/wealthxNav.js';
+import { getFundNavSource } from '../src/utils/wealthxNav.js';
 
 const navDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok' });
 
@@ -12,23 +12,33 @@ export default async function fundNav(req, res) {
   }
 
   const symbol = new URL(req.url, 'http://localhost').searchParams.get('symbol');
-  if (!Object.hasOwn(wealthxFundIds, symbol)) {
+  const source = getFundNavSource(symbol);
+  if (!source) {
     res.statusCode = 400;
     res.end(JSON.stringify({ error: 'Unsupported fund' }));
     return;
   }
 
   try {
-    const fundId = wealthxFundIds[symbol];
-    const response = await fetch(`https://www.wealthx.co/api/funds/${fundId}/navs/MAX`, {
+    const { name, id } = source;
+    const isFinnomena = name === 'Finnomena';
+    const url = isFinnomena
+      ? `https://www.finnomena.com/fn3/api/fund/v2/public/funds/${id}/nav/q?range=MAX`
+      : `https://www.wealthx.co/api/funds/${id}/navs/MAX`;
+    const response = await fetch(url, {
       signal: AbortSignal.timeout(15000),
     });
-    if (!response.ok) throw new Error(`WealthX returned HTTP ${response.status}`);
-    const { fund } = await response.json();
-    if (fund?.id !== fundId || !Array.isArray(fund.navs)) throw new Error('Invalid fund response');
+    if (!response.ok) throw new Error(`${name} returned HTTP ${response.status}`);
+    const payload = await response.json();
+    const navs = isFinnomena
+      ? (payload.status === true ? payload.data?.navs : null)
+      : (payload.fund?.id === id ? payload.fund.navs : null);
+    if (!Array.isArray(navs)) throw new Error('Invalid fund response');
 
     const prices = {};
-    for (const { at, nav } of fund.navs) {
+    for (const row of navs) {
+      const at = isFinnomena ? row.date : row.at;
+      const nav = isFinnomena ? row.value : row.nav;
       const timestamp = Date.parse(at);
       if (Number.isFinite(timestamp) && Number.isFinite(nav) && nav > 0) {
         prices[navDate.format(timestamp)] = nav;
@@ -44,9 +54,10 @@ export default async function fundNav(req, res) {
       prices,
       latestPrice: prices[latestNavDate],
       latestNavDate,
+      navSource: name,
     }));
   } catch {
     res.statusCode = 502;
-    res.end(JSON.stringify({ error: 'WealthX NAV is unavailable' }));
+    res.end(JSON.stringify({ error: `${source.name} NAV is unavailable` }));
   }
 }
