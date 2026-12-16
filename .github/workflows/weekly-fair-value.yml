@@ -1,0 +1,41 @@
+name: Weekly Fair Value
+
+on:
+  schedule:
+    - cron: '17 2 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/weekly-fair-value.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-fair-value
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/update-weekly-filings.js
+      - name: Save updated filings
+        shell: bash
+        run: |
+          if git diff --quiet -- data/weekly-filings.json; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/weekly-filings.json
+          git commit -m 'Refresh weekly Fair Value filings'
+          git pull --rebase origin main
+          git push origin HEAD:main
