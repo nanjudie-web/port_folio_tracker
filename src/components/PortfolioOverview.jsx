@@ -15,7 +15,7 @@ function change(value, prior, flow) {
   return { amount, rate: capital > 0 ? amount / capital : null };
 }
 
-export default function PortfolioOverview({ portfolio, formatMoney, formatFunding, lastSynced, category, missing, hasManualNav, realized, unrealized, twr, mwr, holdingsCount, fxBreakdown = [], masked, onToggleMask, costSummary }) {
+export default function PortfolioOverview({ portfolio, formatMoney, formatFunding, lastSynced, category, missing, hasManualNav, realized, unrealized, twr, mwr, holdingsCount, fxBreakdown = [], benchmarkFxReturns, masked, onToggleMask, costSummary }) {
   const [tab, setTab] = useState('Benchmark');
   const [range, setRange] = useState('ALL');
   const [fxPage, setFxPage] = useState(0);
@@ -43,8 +43,12 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
   const cards = [
     { label: category === 'ทั้งหมด' ? 'ภาพรวมพอร์ตทั้งหมด' : category, value: knownValue, total: last?.totalValue, partial: missing, daily: !hasManualNav },
     { label: 'ถ้าลงทุนใน NASDAQ-100 (QQQ)', value: benchmark, total: benchmark(last), daily: true },
-    { label: 'ถ้าถือเงินสด', value: cashValue, total: cashValue(last), daily: true },
   ];
+  if (!benchmarkFxReturns) cards.push({ label: 'ถ้าถือเงินสด', value: cashValue, total: cashValue(last), daily: true });
+  const fxCards = benchmarkFxReturns ? [
+    ['ผลจากราคาของที่ยังถือ (USD)', benchmarkFxReturns.priceReturn],
+    ['ผลตอบแทนของที่ยังถือรวมค่าเงิน (THB)', benchmarkFxReturns.returnWithFx],
+  ] : [];
 
   function summary(card) {
     const daily = (point, prior) => card.daily && point && prior
@@ -104,7 +108,18 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
       </div>
     </div>
     {costSummary}
-    {tab === 'Benchmark' ? <div className="overview-values">{cards.map(summary)}</div>
+    {tab === 'Benchmark' ? <div className="overview-values">
+      {cards.map(summary)}
+      {fxCards.map(([label, rate]) => (
+        <article key={label} className="overview-value">
+          <h3>{label}</h3>
+          <div className={rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : undefined}>
+            <strong>{Number.isFinite(rate) ? pct.format(rate) : '—'}</strong>
+          </div>
+          <small>เฉพาะรายการ USD ที่ยังถือและมีข้อมูลครบ · ทั้งช่วง</small>
+        </article>
+      ))}
+    </div>
       : <dl className="overview-values">{detail[tab].map(([label, value]) => <div key={label} className="overview-value">
         <dt>{label}</dt><dd><strong>{value}</strong></dd>
       </div>)}</dl>}
