@@ -1,0 +1,14 @@
+{
+  "AMZN": {
+    "periodEnd": "2026-09-30",
+    "shares": 10813138306,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 134779000000,
+      "sales": 797455000000
+    },
+    "symbol": "AMZN",
+    "retrievedAt": "2026-12-15T17:16:00.000Z",
+    "source": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000040/amzn-20260930.htm"
+  }
+}
