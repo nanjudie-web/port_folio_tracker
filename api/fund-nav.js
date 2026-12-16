@@ -54,10 +54,13 @@ export default async function fundNav(req, res) {
     const navs = name === 'Finnomena' ? await getFinnomenaNav(id) : await getWealthxNav(id);
 
     const prices = {};
-    for (const [at, nav] of navs) {
+    const sources = {};
+    for (const [at, nav, provider] of navs) {
       const timestamp = Date.parse(at);
       if (Number.isFinite(timestamp) && Number.isFinite(nav) && nav > 0) {
-        prices[navDate.format(timestamp)] = nav;
+        const date = navDate.format(timestamp);
+        prices[date] = nav;
+        sources[date] = provider ?? name;
       }
     }
     const latestNavDate = Object.keys(prices).sort().at(-1);
@@ -70,7 +73,7 @@ export default async function fundNav(req, res) {
       prices,
       latestPrice: prices[latestNavDate],
       latestNavDate,
-      navSource: name,
+      navSource: sources[latestNavDate],
     }));
   } catch {
     res.statusCode = 502;
