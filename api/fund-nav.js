@@ -1,6 +1,36 @@
 import { getFundNavSource } from '../src/utils/wealthxNav.js';
+import { fetchFinnomenaNav } from '../scripts/update-finnomena-nav.js';
+import savedFinnomenaNav from '../data/finnomena-nav.json' with { type: 'json' };
 
 const navDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok' });
+const savedNavUrl = 'https://raw.githubusercontent.com/nanjudie-web/port_folio_tracker/main/data/finnomena-nav.json';
+
+async function getFinnomenaNav(id) {
+  try {
+    return await fetchFinnomenaNav(id, 4000);
+  } catch {
+    try {
+      const response = await fetch(savedNavUrl, { signal: AbortSignal.timeout(3000) });
+      if (response.ok) {
+        const navs = (await response.json())[id];
+        if (Array.isArray(navs) && navs.length) return navs;
+      }
+    } catch {
+      // The deployment includes the last known prices if neither service responds.
+    }
+    return savedFinnomenaNav[id];
+  }
+}
+
+async function getWealthxNav(id) {
+  const response = await fetch(`https://www.wealthx.co/api/funds/${id}/navs/MAX`, {
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error(`WealthX returned HTTP ${response.status}`);
+  const { fund } = await response.json();
+  if (fund?.id !== id || !Array.isArray(fund.navs)) throw new Error('Invalid WealthX fund response');
+  return fund.navs.map(({ at, nav }) => [at, nav]);
+}
 
 export default async function fundNav(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -21,24 +51,10 @@ export default async function fundNav(req, res) {
 
   try {
     const { name, id } = source;
-    const isFinnomena = name === 'Finnomena';
-    const url = isFinnomena
-      ? `https://www.finnomena.com/fn3/api/fund/v2/public/funds/${id}/nav/q?range=MAX`
-      : `https://www.wealthx.co/api/funds/${id}/navs/MAX`;
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok) throw new Error(`${name} returned HTTP ${response.status}`);
-    const payload = await response.json();
-    const navs = isFinnomena
-      ? (payload.status === true ? payload.data?.navs : null)
-      : (payload.fund?.id === id ? payload.fund.navs : null);
-    if (!Array.isArray(navs)) throw new Error('Invalid fund response');
+    const navs = name === 'Finnomena' ? await getFinnomenaNav(id) : await getWealthxNav(id);
 
     const prices = {};
-    for (const row of navs) {
-      const at = isFinnomena ? row.date : row.at;
-      const nav = isFinnomena ? row.value : row.nav;
+    for (const [at, nav] of navs) {
       const timestamp = Date.parse(at);
       if (Number.isFinite(timestamp) && Number.isFinite(nav) && nav > 0) {
         prices[navDate.format(timestamp)] = nav;
