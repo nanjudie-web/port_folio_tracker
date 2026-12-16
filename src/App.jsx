@@ -25,7 +25,7 @@ import AssetPortfolio, { AssetReturnCards, PortfolioCostSummary, PortfolioReturn
 import { ASSET_SHEET_URL, assetPortfolios, assetQuoteSymbols, fetchAssetPortfolios, goldSpotComparison, toAssetTransaction } from './utils/assetPortfolios';
 import ManualNav from './components/ManualNav';
 import { applyManualNav, NAV_KEY } from './utils/manualNav';
-import { fetchWealthxNav, wealthxFundIds } from './utils/wealthxNav';
+import { fetchFundNav, getFundNavSource } from './utils/wealthxNav';
 import { cacheQuote, readCachedQuote } from './utils/marketQuoteCache';
 import { periodReturn } from './utils/periodReturns';
 
@@ -101,9 +101,8 @@ export default function App() {
     setCustomAssets(previous => {
       const next = { ...previous };
       delete next[assetPortfolios.gold.symbol];
-      for (const symbol of Object.keys(wealthxFundIds)) delete next[symbol];
       for (const [symbol, quote] of Object.entries(next)) {
-        if (quote.failed || quote.fromCache) delete next[symbol];
+        if (getFundNavSource(symbol) || quote.failed || quote.fromCache) delete next[symbol];
       }
       return next;
     });
@@ -185,9 +184,9 @@ export default function App() {
           while (queue.length > 0) {
             const sym = queue.shift();
             if (!sym) return;
-            const isWealthxFund = Object.hasOwn(wealthxFundIds, sym);
+            const navSource = getFundNavSource(sym);
             try {
-              const data = await (isWealthxFund ? fetchWealthxNav(sym) :
+              const data = await (navSource ? fetchFundNav(sym) :
                 sym === assetPortfolios.gold.symbol ? fetchGoldMarketData() : fetchYahooFinanceData(sym));
               cacheQuote(sym, data);
               setCustomAssets(prev => ({ ...prev, [sym]: data }));
