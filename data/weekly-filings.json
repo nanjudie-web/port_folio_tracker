@@ -5,10 +5,256 @@
     "shareBasis": "outstanding",
     "values": {
       "earnings": 134779000000,
-      "sales": 797455000000
+      "sales": 797455000000,
+      "equity": 613601000000
     },
     "symbol": "AMZN",
-    "retrievedAt": "2026-12-15T17:16:00.000Z",
-    "source": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000040/amzn-20260930.htm"
+    "retrievedAt": "2026-12-16T06:21:37.884Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1018724"
+  },
+  "NVDA": {
+    "periodEnd": "2026-10-25",
+    "shares": 24000000000,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 226257000000,
+      "sales": 361808000000,
+      "equity": 266666000000
+    },
+    "symbol": "NVDA",
+    "retrievedAt": "2026-12-16T06:21:37.972Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1045810"
+  },
+  "LLY": {
+    "periodEnd": "2026-09-30",
+    "shares": 940745031,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 27580000000,
+      "sales": 86462000000,
+      "equity": 40271000000
+    },
+    "symbol": "LLY",
+    "retrievedAt": "2026-12-16T06:21:38.098Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=59478"
+  },
+  "RKLB": {
+    "periodEnd": "2026-09-30",
+    "shares": 632020915,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": -226879000,
+      "sales": 881900000,
+      "freeCashFlow": -325624000,
+      "equity": 5802570000
+    },
+    "symbol": "RKLB",
+    "retrievedAt": "2026-12-16T06:21:38.217Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1819994"
+  },
+  "SOFI": {
+    "periodEnd": "2026-09-30",
+    "shares": 1297840447,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 737861000,
+      "sales": 616767000,
+      "equity": 11295137000
+    },
+    "symbol": "SOFI",
+    "retrievedAt": "2026-12-16T06:21:38.367Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1818874"
+  },
+  "GOOGL": {
+    "periodEnd": "2026-09-30",
+    "shares": 12324000000,
+    "shareBasis": "diluted-average",
+    "values": {
+      "earnings": 235310000000,
+      "sales": 471098000000,
+      "freeCashFlow": 19747000000,
+      "equity": 677549000000
+    },
+    "symbol": "GOOGL",
+    "retrievedAt": "2026-12-16T06:21:38.564Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1652044"
+  },
+  "IONQ": {
+    "periodEnd": "2026-09-30",
+    "shares": 432462651,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 255242000,
+      "sales": 380439000,
+      "freeCashFlow": -688541000,
+      "equity": 4990373000
+    },
+    "symbol": "IONQ",
+    "retrievedAt": "2026-12-16T06:21:38.703Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1824920"
+  },
+  "CRWD": {
+    "periodEnd": "2026-10-31",
+    "shares": 1030596521,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 96627000,
+      "freeCashFlow": 1796992000,
+      "equity": 5912138000
+    },
+    "symbol": "CRWD",
+    "retrievedAt": "2026-12-16T06:21:39.007Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1535527"
+  },
+  "PLTR": {
+    "periodEnd": "2026-09-30",
+    "shares": 2571225000,
+    "shareBasis": "diluted-average",
+    "values": {
+      "earnings": 3669105000,
+      "sales": 7288260000,
+      "freeCashFlow": 4053956000,
+      "equity": 11227981000
+    },
+    "symbol": "PLTR",
+    "retrievedAt": "2026-12-16T06:21:39.079Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1321655"
+  },
+  "CEG": {
+    "periodEnd": "2026-06-30",
+    "shares": 354307379,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 3465000000,
+      "sales": 24780000000,
+      "freeCashFlow": 309000000,
+      "equity": 31977000000
+    },
+    "symbol": "CEG",
+    "retrievedAt": "2026-12-16T06:21:39.189Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1868275"
+  },
+  "JPM": {
+    "periodEnd": "2026-09-30",
+    "shares": 2655609509,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 64527000000,
+      "equity": 372368000000
+    },
+    "symbol": "JPM",
+    "retrievedAt": "2026-12-16T06:21:39.435Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=19617"
+  },
+  "FICO": {
+    "periodEnd": "2026-09-30",
+    "shares": 21380929,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 834967000,
+      "sales": 2534873000,
+      "freeCashFlow": 1069925000,
+      "equity": -3873211000
+    },
+    "symbol": "FICO",
+    "retrievedAt": "2026-12-16T06:21:39.516Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=814547"
+  },
+  "COST": {
+    "periodEnd": "2026-08-30",
+    "shares": 443129349,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 9226000000,
+      "sales": 303154000000,
+      "freeCashFlow": 9382000000,
+      "equity": 35803000000
+    },
+    "symbol": "COST",
+    "retrievedAt": "2026-12-16T06:21:39.715Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=909832"
+  },
+  "AXON": {
+    "periodEnd": "2026-09-30",
+    "shares": 81432712,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 258490000,
+      "sales": 3417012000,
+      "freeCashFlow": 80912000,
+      "equity": 3762928000
+    },
+    "symbol": "AXON",
+    "retrievedAt": "2026-12-16T06:21:39.815Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1069183"
+  },
+  "HIMS": {
+    "periodEnd": "2026-09-30",
+    "shares": 231328459,
+    "shareBasis": "diluted-average",
+    "values": {
+      "earnings": -190844000,
+      "sales": 2869509000,
+      "equity": 355297000
+    },
+    "symbol": "HIMS",
+    "retrievedAt": "2026-12-16T06:21:39.945Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1773751"
+  },
+  "NFLX": {
+    "periodEnd": "2026-09-30",
+    "shares": 4106325903,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 14766653000,
+      "sales": 49734633000,
+      "freeCashFlow": 11375063000,
+      "equity": 29286253000
+    },
+    "symbol": "NFLX",
+    "retrievedAt": "2026-12-16T06:21:40.108Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1065280"
+  },
+  "META": {
+    "periodEnd": "2026-09-30",
+    "shares": 2568000000,
+    "shareBasis": "diluted-average",
+    "values": {
+      "earnings": 75249000000,
+      "sales": 241605000000,
+      "freeCashFlow": 28649000000,
+      "equity": 272386000000
+    },
+    "symbol": "META",
+    "retrievedAt": "2026-12-16T06:21:40.264Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1326801"
+  },
+  "UBER": {
+    "periodEnd": "2026-09-30",
+    "shares": 2041898070,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 3465000000,
+      "sales": 56526000000,
+      "freeCashFlow": 10421000000,
+      "equity": 27659000000
+    },
+    "symbol": "UBER",
+    "retrievedAt": "2026-12-16T06:21:40.402Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=1543151"
+  },
+  "MU": {
+    "periodEnd": "2026-09-03",
+    "shares": 1131423212,
+    "shareBasis": "outstanding",
+    "values": {
+      "earnings": 84969000000,
+      "sales": 133188000000,
+      "freeCashFlow": 58963000000,
+      "equity": 138378000000
+    },
+    "symbol": "MU",
+    "retrievedAt": "2026-12-16T06:21:41.410Z",
+    "source": "https://www.sec.gov/edgar/browse/?CIK=723125"
   }
 }
