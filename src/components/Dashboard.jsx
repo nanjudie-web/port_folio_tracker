@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { 
   TrendingUp, 
   TrendingDown, 
@@ -25,6 +25,8 @@ const assetNameBySymbol = Object.fromEntries(Object.values(assetPortfolios).map(
 const standardShares = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const fractionalShares = new Intl.NumberFormat(undefined, { maximumFractionDigits: 12 });
 const allocationPercent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 });
+const allocationTargetKey = 'portfolio_target_allocations_v1';
+const formatAllocation = weight => Number.isFinite(weight) ? allocationPercent.format(weight) : '—';
 const emptyShares = standardShares.format(0);
 const ledgerFields = [
   ['symbol', 'Ticker'], ['shares', 'Shares'],
@@ -40,7 +42,7 @@ function AllocationBar({ weight, color = 'var(--color-primary)' }) {
     <div className="ledger-allocation-track" aria-hidden="true">
       {known && <div style={{ backgroundColor: color, width: `${weight * 100}%` }} />}
     </div>
-    <span>{known ? allocationPercent.format(weight) : '—'}</span>
+    <span>{formatAllocation(weight)}</span>
   </div>;
 }
 
@@ -90,6 +92,21 @@ export default function Dashboard({
   const [ledgerFilters, setLedgerFilters] = useState({});
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerPageSize, setLedgerPageSize] = useState(25);
+  const [allocationTargets, setAllocationTargets] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(allocationTargetKey));
+      return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(allocationTargetKey, JSON.stringify(allocationTargets));
+    } catch {
+      // Target editing remains available for this session when storage is disabled.
+    }
+  }, [allocationTargets]);
 
   const totalGain = currentValue - currentInvested;
   
@@ -105,6 +122,40 @@ export default function Dashboard({
   // Formatting helpers
   const isFundCategory = category === 'กองทุน / ETF';
   const showStockValuation = category === 'หุ้น';
+  const showAllocationTarget = showStockValuation || isFundCategory;
+  const holdingsColumnCount = 9 + Number(showStockValuation) + Number(showAllocationTarget);
+  const editAllocationTarget = (symbol, label = symbol) => {
+    const targetKey = `${isFundCategory ? 'fund' : 'stock'}:${symbol}`;
+    const value = allocationTargets[targetKey] ?? '';
+    return <label className="ledger-target">
+      <input
+        type="text"
+        inputMode="decimal"
+        className="input-field"
+        aria-label={`Target Allocation (%) · ${label}`}
+        value={value}
+        placeholder="—"
+        onChange={event => {
+          const next = event.target.value.replace(',', '.');
+          if (!/^\d{0,3}(?:\.\d{0,2})?$/.test(next) || Number(next) > 100) return;
+          setAllocationTargets(previous => ({ ...previous, [targetKey]: next }));
+        }}
+        onBlur={() => {
+          if (value === '' || !Number.isFinite(Number(value))) {
+            setAllocationTargets(previous => {
+              if (!Object.hasOwn(previous, targetKey)) return previous;
+              const next = { ...previous };
+              delete next[targetKey];
+              return next;
+            });
+          } else if (value !== String(Number(value))) {
+            setAllocationTargets(previous => ({ ...previous, [targetKey]: String(Number(value)) }));
+          }
+        }}
+      />
+      <span aria-hidden="true">%</span>
+    </label>;
+  };
   const unitCostLabel = isFundCategory ? 'NAV ต้นทุน' : 'Avg Cost';
   const currencyFormatter = useMemo(() => new Intl.NumberFormat('en-US', {
     style: 'currency', currency, maximumFractionDigits: 0,
@@ -810,7 +861,8 @@ export default function Dashboard({
                     Total Gain {sortCol === 'TOTAL_GAIN' && (sortAsc ? '▲' : '▼')}
                   </th>
                   {showStockValuation && <th scope="col">Fair Value</th>}
-                  <th>Alloc</th>
+                  <th scope="col">{showAllocationTarget ? 'Allocation %' : 'Alloc'}</th>
+                  {showAllocationTarget && <th scope="col">Target Allocation</th>}
                 </tr>
               </thead>
               <tbody>
@@ -868,14 +920,14 @@ export default function Dashboard({
 
                         {showStockValuation && <td><StockValuation symbol={hold.symbol} masked={masked} quote={marketQuote} /></td>}
 
-                        {/* Allocation Bar */}
-                        <td><AllocationBar weight={alloc} /></td>
+                        <td>{showAllocationTarget ? <span className="ledger-weight">{formatAllocation(alloc)}</span> : <AllocationBar weight={alloc} />}</td>
+                        {showAllocationTarget && <td>{editAllocationTarget(hold.symbol)}</td>}
                       </tr>
                     );
                   })
                 ) : (
                   <tr>
-                    <td colSpan={showStockValuation ? 10 : 9} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px 0' }}>
+                    <td colSpan={holdingsColumnCount} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px 0' }}>
                       No holdings found. Connect your Google Sheet or add manual transactions to populate.
                     </td>
                   </tr>
@@ -891,7 +943,10 @@ export default function Dashboard({
                     <td>-</td>
                     <td>-</td>
                     {showStockValuation && <td>—</td>}
-                    <td><AllocationBar weight={currentValue > 0 ? currentCash / currentValue : null} color="var(--text-secondary)" /></td>
+                    <td>{showAllocationTarget
+                      ? <span className="ledger-weight">{formatAllocation(currentValue > 0 ? currentCash / currentValue : null)}</span>
+                      : <AllocationBar weight={currentValue > 0 ? currentCash / currentValue : null} color="var(--text-secondary)" />}</td>
+                    {showAllocationTarget && <td>{editAllocationTarget('cash', 'Cash')}</td>}
                   </tr>
                 )}
               </tbody>
