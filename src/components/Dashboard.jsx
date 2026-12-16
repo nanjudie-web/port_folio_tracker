@@ -122,8 +122,8 @@ export default function Dashboard({
   // Formatting helpers
   const isFundCategory = category === 'กองทุน / ETF';
   const showStockValuation = category === 'หุ้น';
-  const showAllocationTarget = showStockValuation || isFundCategory;
-  const holdingsColumnCount = 9 + Number(showStockValuation) + Number(showAllocationTarget);
+  const isStockOrFund = showStockValuation || isFundCategory;
+  const holdingsColumnCount = 9 + Number(showStockValuation) + Number(isStockOrFund);
   const editAllocationTarget = (symbol, label = symbol) => {
     const targetKey = `${isFundCategory ? 'fund' : 'stock'}:${symbol}`;
     const value = allocationTargets[targetKey] ?? '';
@@ -458,7 +458,7 @@ export default function Dashboard({
       {fixedSheet && <PortfolioOverview masked={masked} onToggleMask={onToggleMask} portfolio={portfolioData} formatMoney={formatCur} formatFunding={formatFunding} lastSynced={lastSynced}
         category={category} missing={holdingsPerformance.length - pricedHoldings.length} hasManualNav={hasManualNav}
         realized={realizedGain} unrealized={pricedUnrealizedGain} twr={twr} mwr={mwr} holdingsCount={holdingsPerformance.length}
-        fxBreakdown={fxBreakdown} costSummary={costSummary} />}
+        fxBreakdown={fxBreakdown} benchmarkFxReturns={isStockOrFund ? fxReturns : null} costSummary={costSummary} />}
 
       {assetSummary}
 
@@ -551,7 +551,7 @@ export default function Dashboard({
       </div>}
 
       {/* Metrics Cards Grid - 5 Cards including 1D Gain and Total Gain */}
-      {fixedSheet && <div className="allocation-summary portfolio-overview-metrics">
+      {fixedSheet && <div className={`allocation-summary portfolio-overview-metrics${isStockOrFund ? ' portfolio-overview-metrics-compact' : ''}`}>
         <div className="glass-card metric-card">
           <span className="metric-label">{valuationIncomplete ? 'มูลค่ารวมที่ประเมินได้' : 'มูลค่าพอร์ตรวม'}</span>
           <span className="metric-value">{hasValuation || !valuationIncomplete ? formatCur(currentValue) : '—'}</span>
@@ -561,7 +561,7 @@ export default function Dashboard({
           <span className="metric-label">กำไร/ขาดทุนเทียบเงินลงทุนสุทธิ</span>
           <span className={`metric-value ${isGainPositive ? 'change-up' : 'change-down'}`}>{valuationIncomplete ? '—' : formatCur(totalGain)}</span>
         </div>
-        {[
+        {!isStockOrFund && [
           ['ผลจากราคาของที่ยังถือ (USD)', fxReturns.priceReturn],
           ['ผลตอบแทนของที่ยังถือรวมค่าเงิน (THB)', fxReturns.returnWithFx],
         ].map(([label, rate]) => (
@@ -861,8 +861,8 @@ export default function Dashboard({
                     Total Gain {sortCol === 'TOTAL_GAIN' && (sortAsc ? '▲' : '▼')}
                   </th>
                   {showStockValuation && <th scope="col">Fair Value</th>}
-                  <th scope="col">{showAllocationTarget ? 'Allocation %' : 'Alloc'}</th>
-                  {showAllocationTarget && <th scope="col">Target Allocation</th>}
+                  <th scope="col">{isStockOrFund ? 'Allocation %' : 'Alloc'}</th>
+                  {isStockOrFund && <th scope="col">Target Allocation</th>}
                 </tr>
               </thead>
               <tbody>
@@ -920,8 +920,8 @@ export default function Dashboard({
 
                         {showStockValuation && <td><StockValuation symbol={hold.symbol} masked={masked} quote={marketQuote} /></td>}
 
-                        <td>{showAllocationTarget ? <span className="ledger-weight">{formatAllocation(alloc)}</span> : <AllocationBar weight={alloc} />}</td>
-                        {showAllocationTarget && <td>{editAllocationTarget(hold.symbol)}</td>}
+                        <td>{isStockOrFund ? <span className="ledger-weight">{formatAllocation(alloc)}</span> : <AllocationBar weight={alloc} />}</td>
+                        {isStockOrFund && <td>{editAllocationTarget(hold.symbol)}</td>}
                       </tr>
                     );
                   })
@@ -943,10 +943,10 @@ export default function Dashboard({
                     <td>-</td>
                     <td>-</td>
                     {showStockValuation && <td>—</td>}
-                    <td>{showAllocationTarget
+                    <td>{isStockOrFund
                       ? <span className="ledger-weight">{formatAllocation(currentValue > 0 ? currentCash / currentValue : null)}</span>
                       : <AllocationBar weight={currentValue > 0 ? currentCash / currentValue : null} color="var(--text-secondary)" />}</td>
-                    {showAllocationTarget && <td>{editAllocationTarget('cash', 'Cash')}</td>}
+                    {isStockOrFund && <td>{editAllocationTarget('cash', 'Cash')}</td>}
                   </tr>
                 )}
               </tbody>
