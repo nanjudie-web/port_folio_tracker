@@ -15,6 +15,7 @@ import {
 import LineChart from './LineChart';
 import AIChatPanel from './AIChatPanel';
 import PortfolioOverview from './PortfolioOverview';
+import StockValuation, { StockMarketPrice } from './StockValuation';
 import { calculateFxBreakdown, summarizeFxReturns } from '../utils/fxBreakdown';
 import { calculateHoldingsPerformance } from '../utils/calculations';
 import { periodReturn } from '../utils/periodReturns';
@@ -103,6 +104,7 @@ export default function Dashboard({
 
   // Formatting helpers
   const isFundCategory = category === 'กองทุน / ETF';
+  const showStockValuation = category === 'หุ้น';
   const unitCostLabel = isFundCategory ? 'NAV ต้นทุน' : 'Avg Cost';
   const currencyFormatter = useMemo(() => new Intl.NumberFormat('en-US', {
     style: 'currency', currency, maximumFractionDigits: 0,
@@ -807,6 +809,7 @@ export default function Dashboard({
                   >
                     Total Gain {sortCol === 'TOTAL_GAIN' && (sortAsc ? '▲' : '▼')}
                   </th>
+                  {showStockValuation && <th scope="col">Fair Value</th>}
                   <th>Alloc</th>
                 </tr>
               </thead>
@@ -821,7 +824,10 @@ export default function Dashboard({
                     const shares = assetQuoteSymbols.has(hold.symbol) ? fractionalShares : standardShares;
                     return (
                       <tr key={hold.symbol}>
-                        <td style={{ fontWeight: '700', color: 'var(--color-accent)' }}>{assetNameBySymbol[hold.symbol] ?? hold.symbol}</td>
+                        <td style={{ fontWeight: '700', color: 'var(--color-accent)' }}>
+                          {assetNameBySymbol[hold.symbol] ?? hold.symbol}
+                          {showStockValuation && <div className="stock-symbol-price"><StockMarketPrice symbol={hold.symbol} quote={marketQuote} masked={masked} /></div>}
+                        </td>
                         <td>{shares.format(hold.sharesOwned)}</td>
                         <td>{formatCur(hold.avgCost, isFundCategory ? preciseMoney : currencyFormatter)}</td>
                         <td>{masked ? '••••••' : hold.currentPrice > 0 ? new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 4 }).format(hold.currentPrice * thbScale) : '—'}
@@ -860,6 +866,8 @@ export default function Dashboard({
                           </span>
                         </td>
 
+                        {showStockValuation && <td><StockValuation symbol={hold.symbol} masked={masked} quote={marketQuote} /></td>}
+
                         {/* Allocation Bar */}
                         <td><AllocationBar weight={alloc} /></td>
                       </tr>
@@ -867,7 +875,7 @@ export default function Dashboard({
                   })
                 ) : (
                   <tr>
-                    <td colSpan="9" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px 0' }}>
+                    <td colSpan={showStockValuation ? 10 : 9} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px 0' }}>
                       No holdings found. Connect your Google Sheet or add manual transactions to populate.
                     </td>
                   </tr>
@@ -882,6 +890,7 @@ export default function Dashboard({
                     <td>-</td>
                     <td>-</td>
                     <td>-</td>
+                    {showStockValuation && <td>—</td>}
                     <td><AllocationBar weight={currentValue > 0 ? currentCash / currentValue : null} color="var(--text-secondary)" /></td>
                   </tr>
                 )}
