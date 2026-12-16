@@ -871,7 +871,7 @@ export default function Dashboard({
                     const isStockGainPositive = hold.unrealizedGain >= 0;
                     const hasPrice = hold.currentPrice > 0;
                     const marketQuote = manualNav[hold.symbol] ? null : marketQuotes?.[hold.symbol];
-                    const wealthxNavDate = marketQuote?.latestNavDate;
+                    const fundNavDate = marketQuote?.latestNavDate;
                     const alloc = hasPrice && currentValue > 0 ? hold.currentValue / currentValue : null;
                     const shares = assetQuoteSymbols.has(hold.symbol) ? fractionalShares : standardShares;
                     return (
@@ -883,9 +883,11 @@ export default function Dashboard({
                         <td>{shares.format(hold.sharesOwned)}</td>
                         <td>{formatCur(hold.avgCost, isFundCategory ? preciseMoney : currencyFormatter)}</td>
                         <td>{masked ? '••••••' : hold.currentPrice > 0 ? new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 4 }).format(hold.currentPrice * thbScale) : '—'}
-                          {hasPrice && wealthxNavDate && <small className="nav-price-hint">WealthX NAV · {wealthxNavDate}</small>}
+                          {hasPrice && fundNavDate && <small className="nav-price-hint">
+                            {marketQuote.navSource ?? 'WealthX'} NAV · {fundNavDate}
+                          </small>}
                           {hasPrice && marketQuote?.fromCache && <small className="nav-price-hint">
-                            ราคาที่บันทึกไว้{!wealthxNavDate && ` · ${marketQuote.latestQuoteDate}`}
+                            ราคาที่บันทึกไว้{!fundNavDate && ` · ${marketQuote.latestQuoteDate}`}
                           </small>}
                           {hasPrice && manualNav[hold.symbol] && <small className="nav-price-hint">NAV · {manualNav[hold.symbol].date}</small>}
                           {renderNavEditor?.(hold.symbol)}
