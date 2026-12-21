@@ -161,17 +161,17 @@
     "source": "https://www.sec.gov/edgar/browse/?CIK=814547"
   },
   "COST": {
-    "periodEnd": "2026-08-30",
-    "shares": 443129349,
+    "periodEnd": "2026-11-22",
+    "shares": 443773236,
     "shareBasis": "outstanding",
     "values": {
-      "earnings": 9226000000,
-      "sales": 303154000000,
-      "freeCashFlow": 9382000000,
-      "equity": 35803000000
+      "earnings": 9739000000,
+      "sales": 311614000000,
+      "freeCashFlow": 9466000000,
+      "equity": 23866000000
     },
     "symbol": "COST",
-    "retrievedAt": "2026-12-16T06:21:39.715Z",
+    "retrievedAt": "2026-12-21T08:49:13.542Z",
     "source": "https://www.sec.gov/edgar/browse/?CIK=909832"
   },
   "AXON": {
@@ -244,17 +244,17 @@
     "source": "https://www.sec.gov/edgar/browse/?CIK=1543151"
   },
   "MU": {
-    "periodEnd": "2026-09-03",
-    "shares": 1131423212,
+    "periodEnd": "2026-12-03",
+    "shares": 1130655076,
     "shareBasis": "outstanding",
     "values": {
-      "earnings": 84969000000,
-      "sales": 133188000000,
-      "freeCashFlow": 58963000000,
-      "equity": 138378000000
+      "earnings": 126940000000,
+      "sales": 183158000000,
+      "freeCashFlow": 90979000000,
+      "equity": 184197000000
     },
     "symbol": "MU",
-    "retrievedAt": "2026-12-16T06:21:41.410Z",
+    "retrievedAt": "2026-12-21T08:49:14.461Z",
     "source": "https://www.sec.gov/edgar/browse/?CIK=723125"
   }
 }
