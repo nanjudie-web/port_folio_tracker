@@ -5,6 +5,7 @@ import { answerPortfolioQuestion } from './api/ai.js'
 import goldSpot from './api/gold-spot.js'
 import fundNav from './api/fund-nav.js'
 import stockFilings from './api/stock-filings.js'
+import dividendHistory from './api/dividend-history.js'
 
 const localGoldSpot = {
   name: 'local-gold-spot',
@@ -35,6 +36,16 @@ const localStockFilings = {
   name: 'local-stock-filings',
   configureServer: useStockFilings,
   configurePreviewServer: useStockFilings,
+}
+
+function useDividendHistory(server) {
+  server.middlewares.use('/api/dividend-history', dividendHistory)
+}
+
+const localDividendHistory = {
+  name: 'local-dividend-history',
+  configureServer: useDividendHistory,
+  configurePreviewServer: useDividendHistory,
 }
 
 function localPortfolioAi(apiKey) {
@@ -68,7 +79,7 @@ function localPortfolioAi(apiKey) {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   cacheDir: 'node_modules/.vite-portfolio',
-  plugins: [react(), localGoldSpot, localFundNav, localStockFilings, localPortfolioAi(loadEnv(mode, cwd(), 'OPENAI_').OPENAI_API_KEY)],
+  plugins: [react(), localGoldSpot, localFundNav, localStockFilings, localDividendHistory, localPortfolioAi(loadEnv(mode, cwd(), 'OPENAI_').OPENAI_API_KEY)],
   server: {
     proxy: {
       '/api/yahoo': {
