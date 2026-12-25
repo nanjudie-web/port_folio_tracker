@@ -12,7 +12,7 @@ function median(values) {
 
 export function stockValuation(symbol) {
   if (!Object.hasOwn(valuationSnapshots, symbol)) return null;
-  const { price, priceType, metrics } = valuationSnapshots[symbol];
+  const { price, priceType, priceDate, metrics } = valuationSnapshots[symbol];
   const models = Object.entries(metrics).map(([name, [current, ...history]]) => {
     const historicalMedian = median(history);
     return { name, current, historicalMedian, years: history.length, estimate: price * historicalMedian / current };
@@ -28,7 +28,7 @@ export function stockValuation(symbol) {
   const status = price < low ? 'Undervalued' : price > high ? 'Overvalued' : 'Fairly Valued';
   const isThai = symbol.endsWith('.BK');
   const path = isThai ? `quote/bkk/${symbol.slice(0, -3)}/` : `stocks/${symbol.toLowerCase()}/`;
-  return { price, priceType, center, low, high, status, models, historicalValue, analystValue, analystTargets, analystWeight,
+  return { price, priceType, priceDate, center, low, high, status, models, historicalValue, analystValue, analystTargets, analystWeight,
     fairBand, currency: isThai ? 'THB' : 'USD',
     source: `https://stockanalysis.com/${path}financials/ratios/` };
 }
