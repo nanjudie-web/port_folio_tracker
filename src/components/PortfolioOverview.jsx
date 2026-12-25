@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
 import { periodReturn } from '../utils/periodReturns';
+import { heldReturnLabels, heldUsdScope } from '../utils/fxBreakdown';
 
 const tabs = ['Benchmark', 'Key Stats', 'P&L Breakdown', 'Gains & Returns'];
 const pct = new Intl.NumberFormat('en-US', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2 });
@@ -15,7 +15,7 @@ function change(value, prior, flow) {
   return { amount, rate: capital > 0 ? amount / capital : null };
 }
 
-export default function PortfolioOverview({ portfolio, formatMoney, formatFunding, lastSynced, category, missing, hasManualNav, realized, unrealized, twr, mwr, holdingsCount, fxBreakdown = [], benchmarkFxReturns, masked, onToggleMask, costSummary }) {
+export default function PortfolioOverview({ portfolio, formatMoney, formatFunding, lastSynced, category, missing, hasManualNav, realized, unrealized, twr, mwr, holdingsCount, fxBreakdown = [], benchmarkFxReturns, masked, costSummary }) {
   const [tab, setTab] = useState('Benchmark');
   const [range, setRange] = useState('ALL');
   const [fxPage, setFxPage] = useState(0);
@@ -41,14 +41,12 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
   const pageStart = page * fxPageSize;
 
   const cards = [
-    { label: category === 'ทั้งหมด' ? 'ภาพรวมพอร์ตทั้งหมด' : category, value: knownValue, total: last?.totalValue, partial: missing, daily: !hasManualNav },
+    { label: category === 'ทั้งหมด' ? 'ภาพรวมพอร์ตทั้งหมด' : category, value: knownValue, total: last?.totalValue, partial: missing, daily: !hasManualNav, portfolio: true },
     { label: 'ถ้าลงทุนใน NASDAQ-100 (QQQ)', value: benchmark, total: benchmark(last), daily: true },
   ];
   if (!benchmarkFxReturns) cards.push({ label: 'ถ้าถือเงินสด', value: cashValue, total: cashValue(last), daily: true });
-  const fxCards = benchmarkFxReturns ? [
-    ['ผลจากราคาของที่ยังถือ (USD)', benchmarkFxReturns.priceReturn],
-    ['ผลตอบแทนของที่ยังถือรวมค่าเงิน (THB)', benchmarkFxReturns.returnWithFx],
-  ] : [];
+  const fxCards = benchmarkFxReturns ? heldReturnLabels(category)
+    .map((label, index) => [label, [benchmarkFxReturns.priceReturn, benchmarkFxReturns.returnWithFx][index]]) : [];
 
   function summary(card) {
     const daily = (point, prior) => card.daily && point && prior
@@ -66,13 +64,13 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
       <h3>{card.label}</h3>
       <strong>{money(card.total)}</strong>
       {card.partial > 0 && <small>มูลค่าที่ประเมินได้ · ขาดราคา {card.partial} สินทรัพย์</small>}
-      <div className="overview-range">
+      {!(card.portfolio && range === 'ALL') && <div className="overview-range">
         <small>{range === 'ALL' ? 'กำไร/ขาดทุนเทียบเงินลงทุนสุทธิ' : `กำไร/ขาดทุน · ${range}`}</small>
         <div className={`overview-range-figures ${rangeGain?.amount > 0 ? 'change-up' : rangeGain?.amount < 0 ? 'change-down' : ''}`}>
           <strong>{Number.isFinite(rangeGain?.rate) ? pct.format(rangeGain.rate) : '—'}</strong>
           {Number.isFinite(rangeGain?.amount) && <span>{money(rangeGain.amount)}</span>}
         </div>
-      </div>
+      </div>}
       {[[last ? `วันล่าสุด · ${last.date}` : 'วันล่าสุด', daily(last, previous)], [previous ? `วันก่อน · ${previous.date}` : 'วันก่อน', daily(previous, earlier)]].map(([label, row], index) => (
         <div className="overview-change" key={index}>
           <span className={row?.amount > 0 ? 'change-up' : row?.amount < 0 ? 'change-down' : undefined}>
@@ -102,9 +100,6 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
         {tab === 'Benchmark' && <select className="select-field" aria-label="ช่วงกำไรขาดทุน" value={range} onChange={event => setRange(event.target.value)}>
           {['ALL', '1M', '3M', '1Y'].map(option => <option key={option}>{option}</option>)}
         </select>}
-        <button type="button" className="btn btn-secondary" aria-pressed={masked} aria-label={masked ? 'แสดงตัวเลขพอร์ต' : 'ซ่อนตัวเลขพอร์ต'} onClick={onToggleMask}>
-          {masked ? <EyeOff size={16} /> : <Eye size={16} />}
-        </button>
       </div>
     </div>
     {costSummary}
@@ -116,7 +111,7 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
           <div className={rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : undefined}>
             <strong>{Number.isFinite(rate) ? pct.format(rate) : '—'}</strong>
           </div>
-          <small>เฉพาะรายการ USD ที่ยังถือและมีข้อมูลครบ · ทั้งช่วง</small>
+          <small>{heldUsdScope} · ทั้งช่วง</small>
         </article>
       ))}
     </div>

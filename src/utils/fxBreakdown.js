@@ -1,5 +1,15 @@
 import { calculateHoldingsPerformance } from './calculations.js';
 
+export const heldUsdScope = 'เฉพาะรายการ USD ที่ยังถือและมีข้อมูลครบ';
+
+export function heldReturnLabels(category) {
+  const asset = category === 'หุ้น' ? 'หุ้น' : ' ETF';
+  return [
+    `กำไร/ขาดทุนจากราคา${asset}อย่างเดียว · ไม่รวมค่าเงิน (USD)`,
+    `กำไร/ขาดทุนจาก${asset}รวมค่าเงินแล้ว (THB)`,
+  ];
+}
+
 export function calculateFxBreakdown(transactions, holdings, quotes, asOf) {
   const pricesUsd = {};
   for (const holding of holdings) {
