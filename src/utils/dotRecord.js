@@ -1,20 +1,29 @@
 export const DOT_ID = '1OnOTW1uPyljM6iIaLC-G6F4hHWWRMI7_vARqsI2VVvU';
 const DOT_GID = '1673455004';
 export const DOT_URL = `https://docs.google.com/spreadsheets/d/${DOT_ID}/edit?gid=${DOT_GID}#gid=${DOT_GID}`;
+const tradeTypes = { ซื้อ: 'BUY', ขาย: 'SELL', ปันผล: 'DIVIDEND', เงินปันผล: 'DIVIDEND', dividend: 'DIVIDEND' };
 
 export function toPortfolioTransaction(trade, thbRate) {
-  const type = { ซื้อ: 'BUY', ขาย: 'SELL' }[trade.side];
-  if (!type || !trade.date || trade.units <= 0 || !['USD', 'THB'].includes(trade.currency)) return null;
+  const type = tradeTypes[trade.side?.trim().toLowerCase()];
+  if (!type || !trade.date || (type !== 'DIVIDEND' && trade.units <= 0) || !['USD', 'THB'].includes(trade.currency)) return null;
   const rate = trade.fx > 0 ? trade.fx : thbRate;
+  const moneyScale = trade.currency === 'USD' ? rate : 1;
   const amount = trade.netThb !== null && type === 'BUY'
     ? Math.abs(trade.netThb)
-    : Math.abs(trade.confirmedNet ?? 0) * (trade.currency === 'USD' ? rate : 1);
+    : type === 'DIVIDEND'
+      ? (trade.confirmedNet ?? 0) * moneyScale
+      : Math.abs(trade.confirmedNet ?? 0) * moneyScale;
   if (!(amount > 0)) return null;
   const symbol = trade.currency === 'THB' && trade.assetClass === 'หุ้น'
     ? `${trade.symbol}.BK` : trade.symbol;
   const amountUsd = trade.currency === 'USD' && Number.isFinite(trade.confirmedNet)
     ? Math.abs(trade.confirmedNet) : null;
-  return { id: trade.id, date: trade.date, type, symbol, shares: trade.units, amount, amountUsd, assetClass: trade.assetClass };
+  return {
+    id: trade.id, date: trade.date, type, symbol, shares: type === 'DIVIDEND' ? 0 : trade.units,
+    amount, amountUsd, assetClass: trade.assetClass, currency: trade.currency,
+    fee: Number.isFinite(trade.fee) ? Math.abs(trade.fee) * moneyScale : null,
+    withholdingTax: Number.isFinite(trade.withholdingTax) ? Math.abs(trade.withholdingTax) * moneyScale : null,
+  };
 }
 
 export function sheetDate(value) {
@@ -36,18 +45,26 @@ export function parseDotRecord([headers = [], ...rows]) {
     return index;
   });
   const byId = new Map();
+  const feeColumn = headers.indexOf('ค่าธรรมเนียมตามใบยืนยัน');
+  const taxColumn = headers.indexOf('ภาษีหัก ณ ที่จ่าย');
+  const settlementColumn = headers.indexOf('วันที่ชำระราคา');
   let duplicates = 0;
   for (const row of rows) {
     const [rawId, tradeDate, referenceDate, assetClass, symbol, side, currency, units, netThb, confirmedNet, status, fx] =
       columns.map(index => row[index]);
     const id = String(rawId ?? '').trim();
     if (!id && !symbol && !side) continue;
-    if (!id || !symbol || !side || !Number.isFinite(units)) throw new Error('พบแถวที่รหัสหรือข้อมูลรายการไม่ครบ');
-    const date = sheetDate(tradeDate || referenceDate);
+    const isDividend = tradeTypes[side?.trim().toLowerCase()] === 'DIVIDEND';
+    if (!id || !symbol || !side || (!isDividend && !Number.isFinite(units))) {
+      throw new Error('พบแถวที่รหัสหรือข้อมูลรายการไม่ครบ');
+    }
+    const date = isDividend ? sheetDate(row[settlementColumn] || tradeDate || referenceDate) : sheetDate(tradeDate || referenceDate);
     const tx = {
       id, date, dateFromReference: !tradeDate && Boolean(referenceDate), assetClass, symbol, side, currency, units,
       netThb: Number.isFinite(netThb) ? netThb : null,
       confirmedNet: Number.isFinite(confirmedNet) ? confirmedNet : null,
+      fee: row[feeColumn],
+      withholdingTax: row[taxColumn],
       status, fx,
     };
     if (byId.has(id)) {
@@ -69,7 +86,7 @@ export async function fetchDotRecord({ signal } = {}) {
     tqx: 'out:json',
     gid: DOT_GID,
     headers: '1',
-    tq: 'select A,D,E,F,G,M,Q,R,S,U,W,Y',
+    tq: 'select A,B,D,E,F,G,K,L,M,Q,R,S,U,W,Y',
     cacheBust: String(Date.now()),
   });
   const response = await fetch(
