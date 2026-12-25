@@ -16,12 +16,12 @@ export function parseDividendHistory(html, currency) {
     const rows = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)]
       .map(([, row]) => [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(([, cell]) => text(cell)));
     const headerIndex = rows.findIndex(row => row.some(cell => /ex[-\s]*(?:div|dividend)[-\s]*date/i.test(cell)) &&
-      row.some(cell => /^(?:pay|payment|payable)\s+date$/i.test(cell)) && row.some(cell => /^amount$/i.test(cell)));
+      row.some(cell => /^(?:pay|payment|payable)\s+date$/i.test(cell)) && row.some(cell => /^(?:cash\s+)?amount$/i.test(cell)));
     if (headerIndex < 0) continue;
     const header = rows[headerIndex];
     const ex = header.findIndex(cell => /ex[-\s]*(?:div|dividend)[-\s]*date/i.test(cell));
     const paid = header.findIndex(cell => /^(?:pay|payment|payable)\s+date$/i.test(cell));
-    const value = header.findIndex(cell => /^amount$/i.test(cell));
+    const value = header.findIndex(cell => /^(?:cash\s+)?amount$/i.test(cell));
     let ignored = 0;
     const events = rows.slice(headerIndex + 1).flatMap(row => {
       if (row.length <= Math.max(ex, paid, value)) return [];
