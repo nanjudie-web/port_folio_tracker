@@ -16,6 +16,7 @@ import LineChart from './LineChart';
 import AIChatPanel from './AIChatPanel';
 import PortfolioOverview from './PortfolioOverview';
 import DashboardInsights from './DashboardInsights';
+import { useDividendEstimates } from '../utils/useDividendEstimates';
 import StockValuation, { StockMarketPrice } from './StockValuation';
 import { calculateFxBreakdown, summarizeFxReturns } from '../utils/fxBreakdown';
 import { calculateHoldingsPerformance } from '../utils/calculations';
@@ -53,11 +54,13 @@ export default function Dashboard({
   portfolioData, 
   costSummary,
   transactions,
+  dividendTransactions = transactions,
   mwr, 
   twr,
   currency,
   setCurrency,
   thbRate,
+  liveThbRate,
   connectedSheetUrl,
   syncGoogleSheet,
   disconnectGoogleSheet,
@@ -74,7 +77,8 @@ export default function Dashboard({
   benchmarksList = [],
   onAddBenchmark
 }) {
-  const { history, cashFlows, currentValue, currentInvested, currentDividends, currentCash, inferredDeposits = 0 } = portfolioData;
+  const { history, cashFlows, currentValue, currentInvested, currentCash, inferredDeposits = 0 } = portfolioData;
+  const dividendEstimate = useDividendEstimates(dividendTransactions, transactions, liveThbRate);
   const [sheetInput, setSheetInput] = useState('');
   
   // Interactive Options States
@@ -465,7 +469,7 @@ export default function Dashboard({
 
       {portfolioSummary && <DashboardInsights transactions={transactions} holdings={allHoldingsPerformance}
         fxRows={fxBreakdown} quotes={marketQuotes} manualNav={manualNav} asOf={latestSnap?.date}
-        formatMoney={formatCur} netGain={!valuationIncomplete ? totalGain : null} masked={masked} />}
+        formatMoney={formatCur} netGain={!valuationIncomplete ? totalGain : null} masked={masked} dividendEstimate={dividendEstimate} />}
 
       {fixedSheet && <PortfolioOverview masked={masked} portfolio={portfolioData} formatMoney={formatCur} formatFunding={formatFunding} lastSynced={lastSynced}
         category={category} missing={holdingsPerformance.length - pricedHoldings.length} hasManualNav={hasManualNav}
@@ -627,7 +631,7 @@ export default function Dashboard({
           <div className="metric-change" style={{ marginTop: '2px' }}>
             <span className={isUnrealizedGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
               {isUnrealizedGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {!isStockOrFund && (portfolioUnrealizedGainPct === null ? '—' : formatPct(portfolioUnrealizedGainPct))}
+              {portfolioUnrealizedGainPct === null ? '—' : formatPct(portfolioUnrealizedGainPct)}
             </span>
           </div>
         </div>
@@ -977,7 +981,7 @@ export default function Dashboard({
       </div>
 
       {/* Dividends & Yield Income Card */}
-      <div className="glass-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', borderLeft: '4px solid var(--color-success)' }}>
+      {dividendEstimate.count > 0 && <div className="glass-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', borderLeft: '4px solid var(--color-success)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           <div style={{ width: '48px', height: '48px', borderRadius: '12px', backgroundColor: 'rgba(16, 185, 129, 0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-success)', flexShrink: 0 }}>
             <Award size={24} />
@@ -985,19 +989,23 @@ export default function Dashboard({
           <div>
             <h4 style={{ fontSize: '15px', fontWeight: '600' }}>Passive Dividend Income</h4>
             <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '2px' }}>
-              Accumulated earnings collected from dividends during the tracking period.
+              ปันผลประมาณการปี {dividendEstimate.year} ก่อนภาษี · แปลงด้วยเรต USD/THB ล่าสุด
             </p>
           </div>
         </div>
         <div style={{ textAlign: 'right' }}>
           <span style={{ fontSize: '24px', fontWeight: '800', color: 'var(--color-success)', fontFamily: 'var(--font-heading)' }}>
-            {formatCur(currentDividends)}
+            {dividendEstimate.totalThb === null ? '—' : masked ? '••••••'
+              : new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' }).format(dividendEstimate.totalThb)}
           </span>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-            Yield on Cost: {formatPct(currentInvested > 0 ? currentDividends / currentInvested : 0)}
+            {dividendEstimate.loading ? 'กำลังโหลดข้อมูล' : dividendEstimate.unavailable.length
+              ? 'รวมเฉพาะรายการที่ตรวจได้' : dividendEstimate.usd > 0 && dividendEstimate.rate === null
+                ? 'รออัตราแลกเปลี่ยน USD/THB' : null}
+            {portfolioSummary && <a href="#dividend-income"> ดูรายละเอียดปันผล</a>}
           </div>
         </div>
-      </div>
+      </div>}
 
     </div>
   );

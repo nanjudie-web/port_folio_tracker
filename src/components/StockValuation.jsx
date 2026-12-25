@@ -17,7 +17,7 @@ export function StockMarketPrice({ symbol, quote, masked }) {
   const currency = hasQuote ? quote.currency : symbol.endsWith('.BK') ? 'THB' : 'USD';
   return <>
     {new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(price)}
-    {!hasQuote && <small className="nav-price-hint">ราคาอ้างอิง · {valuationSnapshotDate}</small>}
+    {!hasQuote && <small className="nav-price-hint">ราคาอ้างอิง · {snapshot.priceDate ?? valuationSnapshotDate}</small>}
     {hasQuote && quote.fromCache && <small className="nav-price-hint">ราคาที่บันทึกไว้ · {quote.latestQuoteDate}</small>}
   </>;
 }
@@ -61,6 +61,7 @@ export default function StockValuation({ symbol, masked, quote }) {
       </div>
       <div><dt>กรอบ Fair (±{fairBand * 100}%)</dt><dd>{money(low)} – {money(high)}</dd></div>
     </dl>
+    <p className="card-subtitle">ตัวคูณย้อนหลังตรวจล่าสุด {snapshotDate}</p>
     {statement
       ? <p className="card-subtitle">งบสิ้นสุด {dateFormat.format(new Date(statement.periodEnd))} ·
         {statement.shareBasis === 'outstanding' ? ' ใช้จำนวนหุ้นที่รายงาน' : ' ใช้จำนวนหุ้นถัวเฉลี่ยปรับลด'}
