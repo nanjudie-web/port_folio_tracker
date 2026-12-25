@@ -2,7 +2,7 @@ import DividendEstimate from './DividendEstimate';
 
 const yearFormatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Bangkok', year: 'numeric' });
 
-export default function DashboardInsights({ transactions, holdings, fxRows, quotes, manualNav, asOf, formatMoney, netGain, masked }) {
+export default function DashboardInsights({ transactions, holdings, fxRows, quotes, manualNav, asOf, formatMoney, netGain, masked, dividendEstimate }) {
   const open = holdings.filter(row => row.sharesOwned > 0);
   const fxBySymbol = new Map(fxRows.map(row => [row.symbol, row]));
   const priceGain = fxRows.reduce((total, row) => total + row.priceGain, 0);
@@ -81,9 +81,9 @@ export default function DashboardInsights({ transactions, holdings, fxRows, quot
       {!open.length && <p className="asset-return-note">ยังไม่มีสถานะที่ถืออยู่</p>}
     </details>
 
-    <section className="glass-card dashboard-details" aria-label="สรุปเงินปันผลที่ได้รับ">
+    <section className="glass-card dashboard-details" id="dividend-income" aria-label="สรุปเงินปันผลที่ได้รับ">
       <h2>เงินปันผลปี {year}</h2>
-      <DividendEstimate transactions={transactions} masked={masked} />
+      <DividendEstimate summary={dividendEstimate} masked={masked} />
       <h3>ปันผลสุทธิที่ได้รับจริง</h3>
       {yearly.length ? <>
         <p>ยอดสุทธิที่บันทึกไว้ <strong>{formatMoney(yearlyTotal)}</strong></p>

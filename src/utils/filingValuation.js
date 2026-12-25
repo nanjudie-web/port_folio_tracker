@@ -1,7 +1,8 @@
 import { stockValuation } from './stockValuation.js';
+import { valuationSnapshotDate } from './stockValuationData.js';
 
 const day = 86_400_000;
-const cacheKey = 'portfolio-sec-filings-v1:';
+const cacheKey = `portfolio-sec-filings:${valuationSnapshotDate}:`;
 const requests = new Map();
 const retryAfter = new Map();
 const valuesByMultiple = { 'P/E': 'earnings', 'P/S': 'sales', 'P/FCF': 'freeCashFlow', 'P/B': 'equity' };
@@ -86,7 +87,7 @@ export function filingValuation(symbol, filing, quote) {
   const high = center * (1 + fairBand);
   const status = price < low ? 'Undervalued' : price > high ? 'Overvalued' : 'Fair';
   return {
-    price, priceDate: hasQuote ? quote.latestQuoteDate : null, hasQuote, center, low, high, status, fairBand,
+    price, priceDate: hasQuote ? quote.latestQuoteDate : historical.priceDate, hasQuote, center, low, high, status, fairBand,
     currency, multiplesSource, statement: statementModels.length ? filing : null,
     models: statementModels.length ? statementModels : models,
   };

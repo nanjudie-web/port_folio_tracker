@@ -500,11 +500,13 @@ export default function App() {
             portfolioData={portfolioData}
             costSummary={costSummary}
             transactions={transactions}
+            dividendTransactions={allDotTransactions}
             mwr={mwr}
             twr={twr}
             currency={currency}
             setCurrency={setCurrency}
             thbRate={thbRate}
+            liveThbRate={liveThbRate}
             connectedSheetUrl={selectedAsset ? ASSET_SHEET_URL : connectedSheetUrl}
             syncGoogleSheet={syncGoogleSheet}
             fixedSheet
