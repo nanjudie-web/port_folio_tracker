@@ -943,6 +943,24 @@ body { background: var(--bg-main); }
 @media (max-width: 520px) { .portfolio-overview-metrics { grid-template-columns: minmax(0, 1fr); } }
 .portfolio-privacy-controls { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .portfolio-privacy-controls .btn { padding: 6px 10px; font-size: 12px; }
+.dashboard-display-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.dashboard-detail-link { color: var(--text-primary); font: inherit; text-align: start; }
+button.dashboard-detail-link { background: none; border: 0; padding: 0; cursor: pointer; }
+.dashboard-detail-link:hover { text-decoration: underline; }
+.dashboard-details { display: grid; gap: 12px; scroll-margin-top: 16px; }
+.dashboard-details > summary, .asset-return-note > summary { cursor: pointer; }
+.dashboard-details > summary, .dashboard-details > h2 { color: var(--text-primary); font-size: 16px; font-weight: 700; }
+.dashboard-details[open] > :not(summary) { margin-top: 12px; }
+.insight-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px 24px; }
+.insight-metrics dt { color: var(--text-secondary); font-size: 12px; }
+.insight-metrics dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dashboard-details input { width: 100%; max-width: 110px; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; padding: 6px 8px; font: inherit; }
+.dashboard-details .planner-budget { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.dashboard-details .planner-budget input { max-width: 190px; }
+.dividend-estimate { display: grid; gap: 10px; justify-items: start; min-width: 0; }
+.dividend-estimate > .table-container { width: 100%; }
+.dividend-estimate td, .dividend-estimate th { vertical-align: top; }
+.dividend-estimate details ul { margin: 6px 0 6px 22px; font-weight: 400; }
 .allocation-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .allocation-side > * { min-width: 0; }
 .allocation-side .ai-assistant { margin: 0; }

@@ -28,6 +28,7 @@ import { applyManualNav, NAV_KEY } from './utils/manualNav';
 import { fetchFundNav, getFundNavSource } from './utils/wealthxNav';
 import { cacheQuote, readCachedQuote } from './utils/marketQuoteCache';
 import { periodReturn } from './utils/periodReturns';
+import { calculateFxBreakdown, summarizeFxReturns } from './utils/fxBreakdown';
 
 const assetKeys = Object.keys(assetPortfolios);
 const categories = ['ทั้งหมด', 'หุ้น', 'กองทุน / ETF', ...assetKeys.map(asset => assetPortfolios[asset].label)];
@@ -262,6 +263,7 @@ export default function App() {
     (assetSnapshot?.[asset].trades.length ?? 0) > assetTransactions[asset].length);
   const goldQuote = customAssets[assetPortfolios.gold.symbol];
   const latestPrices = portfolioData.history.at(-1)?.resolvedPrices;
+  const latestValuationDate = portfolioData.history.at(-1)?.date;
   const transactionsByGroup = useMemo(() => Object.fromEntries(Object.entries(portfolioGroups).map(([group, { classes }]) => [
     group, transactions.filter(trade => classes.includes(trade.assetClass)),
   ])), [transactions]);
@@ -287,6 +289,11 @@ export default function App() {
       label: portfolioGroups[id].label,
       available: isAlternative ? Boolean(assetSnapshot) : Boolean(snapshot),
       incomplete,
+      ...(id === 'stocks' && category === 'ทั้งหมด' && activeTab === 'dashboard' ? {
+        heldReturn: summarizeFxReturns(calculateFxBreakdown(
+          transactionsByGroup[id], holdings.filter(holding => holding.sharesOwned > 0), customAssets, latestValuationDate,
+        )).returnWithFx,
+      } : {}),
       ...(id === 'gold' ? {
         ...goldSpotComparison(assetSnapshot?.gold.trades ?? [], goldQuote?.latestPrice || null),
         spotSource: goldQuote?.spotSource,
@@ -456,11 +463,11 @@ export default function App() {
 
       {/* Main Content Pane */}
       <main className="main-content">
-        <div className="portfolio-privacy-controls">
+        {(activeTab !== 'dashboard' || !viewReady) && <div className="portfolio-privacy-controls">
           <button type="button" className="btn btn-secondary" aria-pressed={masked} onClick={toggleMask}>
             {masked ? <EyeOff size={16} /> : <Eye size={16} />} {masked ? 'แสดงตัวเลขพอร์ต' : 'ซ่อนตัวเลขพอร์ต'}
           </button>
-        </div>
+        </div>}
         {activeTab !== 'transactions' && (
           <div className="gmail-import-controls" role="group" aria-label="ประเภทสินทรัพย์">
             {categories.map(name => (
@@ -514,7 +521,9 @@ export default function App() {
             ) : undefined}
             portfolioSummary={category === 'ทั้งหมด' && (
               <PortfolioReturnSummary totals={portfolioTotals} portfolio={portfolioData} masked={masked}
-                valuations={groupValuations} />
+                valuations={groupValuations} currency={currency} thbRate={thbRate}
+                onSelectAsset={id => setCategory(portfolioGroups[id].label)}
+                hasMissingTrades={missingBuyAmounts > 0} />
             )}
             assetSummary={selectedAsset && <AssetReturnCards valuations={{ [selectedAsset]: groupValuations[selectedAsset] }}
               masked={masked} showGoldQuote={selectedAsset === 'gold'} />}
