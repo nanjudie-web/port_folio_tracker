@@ -10,11 +10,12 @@ import {
   Plus,
   Info,
   ArrowRight
-  ,Filter
+  ,Filter, Eye, EyeOff
 } from 'lucide-react';
 import LineChart from './LineChart';
 import AIChatPanel from './AIChatPanel';
 import PortfolioOverview from './PortfolioOverview';
+import DashboardInsights from './DashboardInsights';
 import StockValuation, { StockMarketPrice } from './StockValuation';
 import { calculateFxBreakdown, summarizeFxReturns } from '../utils/fxBreakdown';
 import { calculateHoldingsPerformance } from '../utils/calculations';
@@ -420,9 +421,11 @@ export default function Dashboard({
           </p>
         </div>
 
+        <div className="dashboard-display-controls">
         {/* Currency Switcher */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: 'rgba(255,255,255,0.02)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
           <button 
+            type="button" aria-pressed={currency === 'USD'}
             onClick={() => setCurrency('USD')}
             className={`btn`}
             style={{ 
@@ -437,6 +440,7 @@ export default function Dashboard({
             $ USD
           </button>
           <button 
+            type="button" aria-pressed={currency === 'THB'}
             onClick={() => setCurrency('THB')}
             className={`btn`}
             style={{ 
@@ -451,11 +455,19 @@ export default function Dashboard({
             ฿ THB
           </button>
         </div>
+        <button type="button" className="btn btn-secondary" aria-pressed={masked} onClick={onToggleMask}>
+          {masked ? <EyeOff size={16} /> : <Eye size={16} />} {masked ? 'แสดงตัวเลขพอร์ต' : 'ซ่อนตัวเลขพอร์ต'}
+        </button>
+        </div>
       </div>
 
       {portfolioSummary}
 
-      {fixedSheet && <PortfolioOverview masked={masked} onToggleMask={onToggleMask} portfolio={portfolioData} formatMoney={formatCur} formatFunding={formatFunding} lastSynced={lastSynced}
+      {portfolioSummary && <DashboardInsights transactions={transactions} holdings={allHoldingsPerformance}
+        fxRows={fxBreakdown} quotes={marketQuotes} manualNav={manualNav} asOf={latestSnap?.date}
+        formatMoney={formatCur} netGain={!valuationIncomplete ? totalGain : null} masked={masked} />}
+
+      {fixedSheet && <PortfolioOverview masked={masked} portfolio={portfolioData} formatMoney={formatCur} formatFunding={formatFunding} lastSynced={lastSynced}
         category={category} missing={holdingsPerformance.length - pricedHoldings.length} hasManualNav={hasManualNav}
         realized={realizedGain} unrealized={pricedUnrealizedGain} twr={twr} mwr={mwr} holdingsCount={holdingsPerformance.length}
         fxBreakdown={fxBreakdown} benchmarkFxReturns={isStockOrFund ? fxReturns : null} costSummary={costSummary} />}
@@ -551,7 +563,7 @@ export default function Dashboard({
       </div>}
 
       {/* Metrics Cards Grid - 5 Cards including 1D Gain and Total Gain */}
-      {fixedSheet && <div className={`allocation-summary portfolio-overview-metrics${isStockOrFund ? ' portfolio-overview-metrics-compact' : ''}`}>
+      {fixedSheet && !portfolioSummary && !isStockOrFund && <div className="allocation-summary portfolio-overview-metrics">
         <div className="glass-card metric-card">
           <span className="metric-label">{valuationIncomplete ? 'มูลค่ารวมที่ประเมินได้' : 'มูลค่าพอร์ตรวม'}</span>
           <span className="metric-value">{hasValuation || !valuationIncomplete ? formatCur(currentValue) : '—'}</span>
@@ -579,7 +591,7 @@ export default function Dashboard({
         </div>
       </div>}
       {!valuationIncomplete && <>
-      <div className="metrics-grid portfolio-metrics">
+      {!portfolioSummary && <div className="metrics-grid portfolio-metrics">
         {/* Net Portfolio Value */}
         <div className="glass-card metric-card primary">
           <span className="metric-label">Net Value</span>
@@ -615,13 +627,13 @@ export default function Dashboard({
           <div className="metric-change" style={{ marginTop: '2px' }}>
             <span className={isUnrealizedGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
               {isUnrealizedGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {portfolioUnrealizedGainPct === null ? '—' : formatPct(portfolioUnrealizedGainPct)}
+              {!isStockOrFund && (portfolioUnrealizedGainPct === null ? '—' : formatPct(portfolioUnrealizedGainPct))}
             </span>
           </div>
         </div>
 
         {/* Total Gain / Loss */}
-        <div className={`glass-card metric-card ${isGainPositive ? 'success' : 'loss'}`}>
+        {!(fixedSheet && isStockOrFund) && <div className={`glass-card metric-card ${isGainPositive ? 'success' : 'loss'}`}>
           <span className="metric-label">ผลตอบแทนเทียบเงินลงทุนสุทธิ</span>
           <span className="metric-value" style={{ color: isGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
             {formatPct(totalGainPct)}
@@ -632,7 +644,7 @@ export default function Dashboard({
               {formatCur(totalGain)}
             </span>
           </div>
-        </div>
+        </div>}
 
         {/* Time-Weighted Return */}
         <div className="glass-card metric-card accent">
@@ -649,7 +661,7 @@ export default function Dashboard({
             {formatPct(mwr)}
           </span>
         </div>
-      </div>
+      </div>}
 
       {!masked && <AIChatPanel portfolioData={portfolioData} holdings={holdingsPerformance} currency={currency} />}
 

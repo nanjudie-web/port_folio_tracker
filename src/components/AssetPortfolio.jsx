@@ -1,4 +1,6 @@
 import { ASSET_SHEET_URL, assetPortfolios, summarizeAssetTrades } from '../utils/assetPortfolios';
+import { heldReturnLabels, heldUsdScope } from '../utils/fxBreakdown';
+import PortfolioPlanner from './PortfolioPlanner';
 
 const quantityFormat = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 12 });
 const pct = new Intl.NumberFormat('th-TH', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2 });
@@ -18,56 +20,79 @@ export function PortfolioCostSummary({ currentInvested, buys, masked, scope }) {
   </dl>;
 }
 
-export function PortfolioReturnSummary({ totals, portfolio, masked, valuations }) {
-  const incomplete = Object.values(valuations).some(value => !value.available || value.incomplete);
+export function PortfolioReturnSummary({ totals, portfolio, masked, valuations, onSelectAsset, currency, thbRate, hasMissingTrades }) {
+  const incomplete = hasMissingTrades || Object.values(valuations).some(value => !value.available || value.incomplete);
   const { currentInvested, currentCash, currentValue } = portfolio;
   const gain = incomplete || totals.missingPrices > 0 ? null : currentValue - currentInvested;
+  const money = amount => formatSummaryMoney(amount, currency, thbRate, masked);
   return <section className="portfolio-return-summary" aria-label="ผลกำไรขาดทุนแยกตามประเภทสินทรัพย์">
     <article className="glass-card portfolio-total-card">
       <h2>ภาพรวมพอร์ตทั้งหมด</h2>
       <dl className="portfolio-total-metrics">
-        <div><dt title={netCapitalHint}>เงินลงทุนสุทธิ</dt><dd>{format(currentInvested, summaryBaht, masked)}</dd></div>
+        <div><dt>มูลค่าพอร์ตรวมเงินสด</dt><dd>{money(currentValue)}</dd></div>
         <div>
-          <dt>กำไร/ขาดทุนเทียบเงินลงทุนสุทธิ</dt>
+          <dt>ผลตอบแทนทั้งพอร์ตเทียบเงินลงทุนสุทธิ</dt>
           <dd className={returnColor(gain)}>
             <strong className="asset-return-rate">{format(gain !== null && currentInvested > 0 ? gain / currentInvested : null, pct)}</strong>
-            <span>{format(gain, summaryBaht, masked)}</span>
+            <span>{money(gain)}</span>
           </dd>
         </div>
-        <div><dt>มูลค่าที่ถือ</dt><dd>{format(totals.currentValue, summaryBaht, masked)}</dd></div>
-        <div><dt>ยอดซื้อสะสม</dt><dd>{format(totals.buyCost, summaryBaht, masked)}</dd></div>
+        <div><dt title={netCapitalHint}>เงินลงทุนสุทธิ</dt><dd>{money(currentInvested)}</dd></div>
       </dl>
-      {totals.missingPrices > 0 && <p className="asset-return-note">ขาดราคา {totals.missingPrices} สินทรัพย์ · มูลค่าที่ถือแสดงเฉพาะส่วนที่มีราคา</p>}
+      <a className="dashboard-detail-link" href="#dashboard-pnl" onClick={() => {
+        const detail = document.getElementById('dashboard-pnl');
+        if (detail) detail.open = true;
+      }}>ดูที่มาของกำไร/ขาดทุน ↓</a>
+      <details className="asset-return-note">
+        <summary>เงินลงทุนและยอดซื้อสะสม</summary>
+        <p>มูลค่าสินทรัพย์ที่ถือ {money(totals.currentValue)} · เงินสด {money(currentCash)} · ยอดซื้อสะสม {money(totals.buyCost)}</p>
+      </details>
+      {totals.missingPrices > 0 && <p className="asset-return-note">ขาดราคา {totals.missingPrices} สินทรัพย์ · มูลค่าพอร์ตแสดงเฉพาะส่วนที่มีราคา</p>}
       {incomplete && <p className="asset-return-note">ยอดรวมอิงรายการที่อ่านและคำนวณได้แล้ว</p>}
     </article>
-    <AssetReturnCards valuations={valuations} masked={masked} allocationBase={totals.currentValue + currentCash} />
+    <AssetReturnCards valuations={valuations} masked={masked} allocationBase={totals.currentValue + currentCash}
+      onSelectAsset={onSelectAsset} currency={currency} thbRate={thbRate} />
+    <PortfolioPlanner valuations={valuations} masked={masked} />
   </section>;
 }
 
-export function AssetReturnCards({ valuations, masked, showGoldQuote = false, allocationBase = null }) {
+function formatSummaryMoney(amount, currency, thbRate, masked) {
+  return currency === 'USD'
+    ? format(Number.isFinite(amount) && thbRate > 0 ? amount / thbRate : null, usd, masked)
+    : format(amount, summaryBaht, masked);
+}
+
+export function AssetReturnCards({ valuations, masked, showGoldQuote = false, allocationBase = null, onSelectAsset, currency, thbRate }) {
   const entries = Object.entries(valuations);
   return (
     <section aria-label="กำไรขาดทุนแต่ละประเภทสินทรัพย์">
       <div className={`metrics-grid asset-return-grid ${entries.length === 1 ? 'asset-return-grid-single' : ''}`}>
         {entries.map(([asset, value]) => {
           const show = (amount, formatter) => format(value.available ? amount : null, formatter, masked);
+          const money = amount => formatSummaryMoney(value.available ? amount : null, currency, thbRate, masked);
           const weight = value.available && allocationBase > 0 && (!value.missingPrices || value.currentValue > 0)
             ? value.currentValue / allocationBase : null;
           const gain = value.available && !value.missingPrices && !value.incomplete
             ? value.currentValue + value.currentCash - value.currentInvested : null;
+          const usesHeldReturn = Object.hasOwn(value, 'heldReturn');
+          const rate = usesHeldReturn ? value.heldReturn : gain !== null && value.currentInvested > 0 ? gain / value.currentInvested : null;
           return <article className="glass-card metric-card asset-return-card" key={asset}>
-            <h2 className="metric-label">{value.label}</h2>
-            <dl className="asset-balance asset-funding">
-              <div><dt title={netCapitalHint}>เงินลงทุนสุทธิ</dt><dd>{show(value.currentInvested, summaryBaht)}</dd></div>
-              <div><dt>ยอดซื้อสะสม</dt><dd>{show(value.buyCost, summaryBaht)}</dd></div>
+            <h2 className="metric-label">{onSelectAsset
+              ? <button type="button" className="dashboard-detail-link" onClick={() => onSelectAsset(asset)}>{value.label} ›</button>
+              : value.label}</h2>
+            <dl className="asset-balance asset-balance-bottom">
+              <dt>มูลค่าที่ถือ</dt>
+              <dd>{money(value.missingPrices && value.currentValue === 0 ? null : value.currentValue)}</dd>
+              {allocationBase !== null && <><dt>สัดส่วนพอร์ต</dt><dd className="asset-allocation-weight">{format(weight, allocationPct)}</dd></>}
             </dl>
             <div className="asset-return-metrics">
               <div className="asset-return-kpi">
-                <span>กำไร/ขาดทุนเทียบเงินลงทุนสุทธิ (THB)</span>
-                <div className={`asset-return-figures ${returnColor(gain)}`}>
-                  <strong className="asset-return-rate">{format(gain !== null && value.currentInvested > 0 ? gain / value.currentInvested : null, pct)}</strong>
-                  <span>{show(gain, summaryBaht)}</span>
+                <span>{usesHeldReturn ? heldReturnLabels('หุ้น')[1] : 'กำไร/ขาดทุนเทียบเงินลงทุนสุทธิ'}</span>
+                <div className={`asset-return-figures ${returnColor(rate)}`}>
+                  <strong className="asset-return-rate">{format(rate, pct)}</strong>
+                  {!usesHeldReturn && <span>{money(gain)}</span>}
                 </div>
+                {usesHeldReturn && <small className="asset-return-note">{heldUsdScope}</small>}
               </div>
               {asset === 'gold' && showGoldQuote && (
                 <div className="asset-return-kpi">
@@ -90,11 +115,10 @@ export function AssetReturnCards({ valuations, masked, showGoldQuote = false, al
             )}
             {value.missingPrices > 0 && <p className="asset-return-note">ขาดราคา {value.missingPrices} สินทรัพย์</p>}
             {value.incomplete && <p className="asset-return-note">มีรายการที่ยังคำนวณไม่ได้</p>}
-            <dl className="asset-balance asset-balance-bottom">
-              <dt>มูลค่าที่ถือ</dt>
-              <dd>{show(value.missingPrices && value.currentValue === 0 ? null : value.currentValue, summaryBaht)}</dd>
-              {allocationBase !== null && <><dt>สัดส่วนพอร์ต</dt><dd className="asset-allocation-weight">{format(weight, allocationPct)}</dd></>}
-            </dl>
+            <details className="asset-return-note">
+              <summary>เงินลงทุนและยอดซื้อสะสม</summary>
+              <p>เงินลงทุนสุทธิ {money(value.currentInvested)} · ยอดซื้อสะสม {money(value.buyCost)}</p>
+            </details>
           </article>;
         })}
       </div>
