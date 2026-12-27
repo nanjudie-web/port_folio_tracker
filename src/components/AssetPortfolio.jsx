@@ -1,4 +1,4 @@
-import { ASSET_SHEET_URL, assetPortfolios, summarizeAssetTrades } from '../utils/assetPortfolios';
+import { ASSET_SHEET_URL, assetPortfolios } from '../utils/assetPortfolios';
 import { heldReturnLabels, heldUsdScope } from '../utils/fxBreakdown';
 import PortfolioPlanner from './PortfolioPlanner';
 
@@ -129,17 +129,12 @@ export function AssetReturnCards({ valuations, masked, showGoldQuote = false, al
 
 export default function AssetPortfolio({ asset, portfolio, transactions, masked }) {
   const { skipped } = portfolio;
-  const { label, unit, currency } = assetPortfolios[asset];
+  const { label, currency } = assetPortfolios[asset];
   const transactionById = new Map(transactions.map(trade => [trade.id, trade]));
   const trades = portfolio.trades.map(trade => {
     const transaction = transactionById.get(trade.id);
     return { ...trade, units: transaction?.shares ?? trade.units, amount: transaction?.amount };
   });
-  const summary = summarizeAssetTrades(trades);
-  const metrics = [
-    [`จำนวนสุทธิ (${unit})`, summary.units, quantityFormat],
-    [`ต้นทุนซื้อเฉลี่ยต่อ${asset === 'gold' ? unit : 'หน่วย'}`, summary.averageBuyPrice, baht],
-  ];
 
   return (
     <section className="glass-card" aria-labelledby="asset-portfolio-title">
@@ -152,14 +147,6 @@ export default function AssetPortfolio({ asset, portfolio, transactions, masked 
       {trades.length === 0 && <p role="status">ยังไม่มีรายการที่คำนวณได้สำหรับพอร์ตนี้</p>}
       {trades.length > 0 && (
         <>
-          <div className="metrics-grid">
-            {metrics.map(([label, value, formatter]) => (
-              <div className="glass-card metric-card" key={label}>
-                <span className="metric-label">{label}</span>
-                <span className="metric-value">{format(value, formatter, masked && formatter !== quantityFormat)}</span>
-              </div>
-            ))}
-          </div>
           <h2 className="card-title">รายการซื้อขาย · {trades.length} รายการ</h2>
           <div className="table-container">
             <table className="data-table">

@@ -16,6 +16,7 @@ import LineChart from './LineChart';
 import AIChatPanel from './AIChatPanel';
 import PortfolioOverview from './PortfolioOverview';
 import DashboardInsights from './DashboardInsights';
+import AssetPageOverview from './AssetPageOverview';
 import { useDividendEstimates } from '../utils/useDividendEstimates';
 import StockValuation, { StockMarketPrice } from './StockValuation';
 import { calculateFxBreakdown, summarizeFxReturns } from '../utils/fxBreakdown';
@@ -73,7 +74,7 @@ export default function Dashboard({
   sheetSyncError,
   lastSynced,
   portfolioSummary,
-  assetSummary,
+  assetPage,
   benchmarksList = [],
   onAddBenchmark
 }) {
@@ -84,6 +85,8 @@ export default function Dashboard({
   // Interactive Options States
   const [calcMethod, setCalcMethod] = useState('TWR'); // TWR, MWR, SR
   const [timeRange, setTimeRange] = useState('ALL');
+  const rangeOptions = assetPage ? ['1M', '3M', 'YTD', 'ALL'] : ['1M', '3M', '6M', '1Y', 'ALL'];
+  const activeRange = rangeOptions.includes(timeRange) ? timeRange : 'ALL';
   const [selectedBenchmark, setSelectedBenchmark] = useState('SPY');
   const [newBenchmarkSymbol, setNewBenchmarkSymbol] = useState('');
   const [benchmarkAddStatus, setBenchmarkAddStatus] = useState('');
@@ -212,7 +215,7 @@ export default function Dashboard({
     return pricesObj;
   }, [latestSnap]);
 
-  const allHoldingsPerformance = useMemo(() => calculateHoldingsPerformance(transactions, currentPrices), [transactions, currentPrices]);
+  const allHoldingsPerformance = useMemo(() => calculateHoldingsPerformance(transactions, currentPrices, { includeClosed: true }), [transactions, currentPrices]);
   const holdingsPerformance = useMemo(() => {
     const perf = allHoldingsPerformance.filter(holding => holding.sharesOwned > 0);
     if (!latestSnap) return perf;
@@ -370,16 +373,15 @@ export default function Dashboard({
     const end = history.at(-1)?.date;
     if (!end) return [];
     const cutoff = new Date(end);
-    if (timeRange !== 'ALL') {
-      cutoff.setUTCDate(cutoff.getUTCDate() - { '1M': 31, '3M': 92, '6M': 183, '1Y': 365 }[timeRange]);
-    }
-    const start = timeRange === 'ALL' ? history[0].date : cutoff.toISOString().slice(0, 10);
+    if (activeRange === 'YTD') cutoff.setUTCMonth(0, 1);
+    else if (activeRange !== 'ALL') cutoff.setUTCDate(cutoff.getUTCDate() - { '1M': 31, '3M': 92, '6M': 183, '1Y': 365 }[activeRange]);
+    const start = activeRange === 'ALL' ? history[0].date : cutoff.toISOString().slice(0, 10);
     return history.filter(point => point.date >= start).map(({ date }) => ({
       date,
       portfolioReturn: periodReturn(history, cashFlows, start, date, calcMethod),
       benchmarkReturn: periodReturn(history, cashFlows, start, date, calcMethod, selectedBenchmark),
     }));
-  }, [history, cashFlows, calcMethod, selectedBenchmark, timeRange]);
+  }, [history, cashFlows, calcMethod, selectedBenchmark, activeRange]);
 
   const hasChartData = visibleChartData.some(point =>
     Number.isFinite(point.portfolioReturn) || Number.isFinite(point.benchmarkReturn));
@@ -411,60 +413,7 @@ export default function Dashboard({
   };
 
 
-  return (
-    <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      
-      {/* Top Header & Currency Toggle */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '20px', borderBottom: '1px solid var(--border-color)', paddingBottom: '20px' }}>
-        <div>
-          <h1 style={{ fontSize: '32px', fontWeight: '800', fontFamily: 'var(--font-heading)', letterSpacing: '-0.03em' }}>
-            ไฮโซนันต์888 Dashboard
-          </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginTop: '4px' }}>
-            Multi-currency tracking, MWR & TWR metrics, and Google Sheets integration.
-          </p>
-        </div>
-
-        <div className="dashboard-display-controls">
-        {/* Currency Switcher */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: 'rgba(255,255,255,0.02)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
-          <button 
-            type="button" aria-pressed={currency === 'USD'}
-            onClick={() => setCurrency('USD')}
-            className={`btn`}
-            style={{ 
-              padding: '6px 16px', 
-              fontSize: '13px', 
-              borderRadius: '8px', 
-              backgroundColor: currency === 'USD' ? 'var(--color-primary)' : 'transparent',
-              color: currency === 'USD' ? '#fff' : 'var(--text-secondary)',
-              boxShadow: currency === 'USD' ? '0 2px 8px rgba(99, 102, 241, 0.3)' : 'none'
-            }}
-          >
-            $ USD
-          </button>
-          <button 
-            type="button" aria-pressed={currency === 'THB'}
-            onClick={() => setCurrency('THB')}
-            className={`btn`}
-            style={{ 
-              padding: '6px 16px', 
-              fontSize: '13px', 
-              borderRadius: '8px', 
-              backgroundColor: currency === 'THB' ? 'var(--color-primary)' : 'transparent',
-              color: currency === 'THB' ? '#fff' : 'var(--text-secondary)',
-              boxShadow: currency === 'THB' ? '0 2px 8px rgba(99, 102, 241, 0.3)' : 'none'
-            }}
-          >
-            ฿ THB
-          </button>
-        </div>
-        <button type="button" className="btn btn-secondary" aria-pressed={masked} onClick={onToggleMask}>
-          {masked ? <EyeOff size={16} /> : <Eye size={16} />} {masked ? 'แสดงตัวเลขพอร์ต' : 'ซ่อนตัวเลขพอร์ต'}
-        </button>
-        </div>
-      </div>
-
+  const supportingOverview = <>
       {portfolioSummary}
 
       {portfolioSummary && <DashboardInsights transactions={transactions} holdings={allHoldingsPerformance}
@@ -475,8 +424,6 @@ export default function Dashboard({
         category={category} missing={holdingsPerformance.length - pricedHoldings.length} hasManualNav={hasManualNav}
         realized={realizedGain} unrealized={pricedUnrealizedGain} twr={twr} mwr={mwr} holdingsCount={holdingsPerformance.length}
         fxBreakdown={fxBreakdown} benchmarkFxReturns={isStockOrFund ? fxReturns : null} costSummary={costSummary} />}
-
-      {assetSummary}
 
       {/* Google Sheets Sync Integration Manager */}
       <div className="glass-card" style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -670,8 +617,71 @@ export default function Dashboard({
       {!masked && <AIChatPanel portfolioData={portfolioData} holdings={holdingsPerformance} currency={currency} />}
 
       </>}
+  </>;
+
+  return (
+    <div className={assetPage ? "animate-fade-in asset-page" : "animate-fade-in dashboard-stack"}>
+      
+      {/* Top Header & Currency Toggle */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '20px', borderBottom: '1px solid var(--border-color)', paddingBottom: '20px' }}>
+        <div>
+          <h1 style={{ fontSize: '32px', fontWeight: '800', fontFamily: 'var(--font-heading)', letterSpacing: '-0.03em' }}>
+            {assetPage ? category : 'ไฮโซนันต์888 Dashboard'}
+          </h1>
+          {!assetPage && <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginTop: '4px' }}>
+            Multi-currency tracking, MWR & TWR metrics, and Google Sheets integration.
+          </p>}
+        </div>
+
+        <div className="dashboard-display-controls">
+        {/* Currency Switcher */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: 'rgba(255,255,255,0.02)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
+          <button 
+            type="button" aria-pressed={currency === 'USD'}
+            onClick={() => setCurrency('USD')}
+            className={`btn`}
+            style={{ 
+              padding: '6px 16px', 
+              fontSize: '13px', 
+              borderRadius: '8px', 
+              backgroundColor: currency === 'USD' ? 'var(--color-primary)' : 'transparent',
+              color: currency === 'USD' ? '#fff' : 'var(--text-secondary)',
+              boxShadow: currency === 'USD' ? '0 2px 8px rgba(99, 102, 241, 0.3)' : 'none'
+            }}
+          >
+            $ USD
+          </button>
+          <button 
+            type="button" aria-pressed={currency === 'THB'}
+            onClick={() => setCurrency('THB')}
+            className={`btn`}
+            style={{ 
+              padding: '6px 16px', 
+              fontSize: '13px', 
+              borderRadius: '8px', 
+              backgroundColor: currency === 'THB' ? 'var(--color-primary)' : 'transparent',
+              color: currency === 'THB' ? '#fff' : 'var(--text-secondary)',
+              boxShadow: currency === 'THB' ? '0 2px 8px rgba(99, 102, 241, 0.3)' : 'none'
+            }}
+          >
+            ฿ THB
+          </button>
+        </div>
+        <button type="button" className="btn btn-secondary" aria-pressed={masked} onClick={onToggleMask}>
+          {masked ? <EyeOff size={16} /> : <Eye size={16} />} {masked ? 'แสดงตัวเลขพอร์ต' : 'ซ่อนตัวเลขพอร์ต'}
+        </button>
+        </div>
+      </div>
+
+      {assetPage ? <AssetPageOverview key={category} category={category} asset={assetPage.asset}
+        holdings={[...holdingsPerformance].sort((a, b) => b.currentValue - a.currentValue)}
+        incomplete={assetPage.incomplete} missingSymbols={assetPage.missingSymbols}
+        masked={masked} marketQuotes={marketQuotes} renderNavEditor={renderNavEditor} /> : supportingOverview}
+
       {/* Middle Section: Integrated Performance TIMELINE COMPARISON CHART */}
-      <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      <section className="glass-card" aria-label="กราฟ Performance" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        {assetPage && <h2 className="asset-page-section-title">Performance</h2>}
+        {assetPage?.asset === 'gold' && <p className="asset-return-note">กราฟทองย้อนหลังอ้างอิง Gold Futures (GC=F)</p>}
         
         {/* Performance Chart Header Controls */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px' }}>
@@ -711,8 +721,8 @@ export default function Dashboard({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Range</span>
             <div className="range-control">
-              {['1M', '3M', '6M', '1Y', 'ALL'].map(range => (
-                <button key={range} type="button" className={timeRange === range ? 'active' : ''} onClick={() => setTimeRange(range)}>{range}</button>
+              {rangeOptions.map(range => (
+                <button key={range} type="button" aria-pressed={activeRange === range} className={activeRange === range ? 'active' : ''} onClick={() => setTimeRange(range)}>{assetPage && range === 'ALL' ? 'All' : range}</button>
               ))}
             </div>
           </div>
@@ -805,8 +815,18 @@ export default function Dashboard({
           </div>
         )}
 
-      </div>
+      </section>
 
+      {assetPage && <details className="glass-card dashboard-details asset-page-secondary">
+        <summary>รายละเอียดกำไรและผลตอบแทน</summary>
+        <dl className="asset-page-values">
+          <div><dt>กำไร/ขาดทุนที่รับรู้จากการขาย</dt><dd>{assetPage.incomplete ? '—' : formatFunding(allHoldingsPerformance.reduce((sum, row) => sum + row.realizedGain, 0))}</dd></div>
+          <div><dt>ปันผลสุทธิที่บันทึกไว้</dt><dd>{transactions.some(row => row.type === 'DIVIDEND') ? formatFunding(portfolioData.currentDividends) : '—'}</dd></div>
+        </dl>
+        <div className="asset-page-secondary-body">{supportingOverview}</div>
+      </details>}
+      {(!assetPage || !assetPage.asset) && <details className={assetPage ? "glass-card dashboard-details asset-page-secondary" : "dashboard-ledger-shell"} open={!assetPage || undefined}>
+        <summary>ตารางถือครองแบบละเอียด</summary>
       {valuationIncomplete && <p role="status">บางสินทรัพย์ยังขาดราคา สัดส่วนคิดจากมูลค่าที่ประเมินได้รวมเงินสด</p>}
       {/* Bottom Section: Holdings Table (Left) & Allocation Widget (Right) */}
       <div className="dashboard-bottom-grid" style={{ gap: '24px', gridTemplateColumns: 'minmax(0, 1fr)' }}>
@@ -979,6 +999,8 @@ export default function Dashboard({
         </div>
 
       </div>
+
+      </details>}
 
       {/* Dividends & Yield Income Card */}
       {dividendEstimate.count > 0 && <div className="glass-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', borderLeft: '4px solid var(--color-success)' }}>
