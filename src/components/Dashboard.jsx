@@ -495,6 +495,13 @@ export default function Dashboard({
           </div>
         </div>
 
+      </>}
+        {fixedSheet && fxCards.map(([label, rate, scope]) => <article className="glass-card metric-card" key={label}>
+          <span className="metric-label">{label}</span>
+          <strong className={`metric-value ${rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : ''}`}>{formatPct(rate)}</strong>
+          <small className="asset-return-note">{rate === null && !isBtcCategory ? 'ข้อมูลราคาและต้นทุน USD ยังไม่ครบ · ' : ''}{scope}</small>
+        </article>)}
+      {!portfolioSummary && !valuationIncomplete && <>
         {/* 1D Gain / Loss */}
         <div className={`glass-card metric-card ${isOneDGainPositive ? 'success' : 'loss'}`}>
           <span className="metric-label">1D Gain / Loss</span>
@@ -553,11 +560,6 @@ export default function Dashboard({
           </span>
         </div>
       </>}
-        {fixedSheet && fxCards.map(([label, rate, scope]) => <article className="glass-card metric-card" key={label}>
-          <span className="metric-label">{label}</span>
-          <strong className={`metric-value ${rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : ''}`}>{formatPct(rate)}</strong>
-          <small className="asset-return-note">{rate === null && !isBtcCategory ? 'ข้อมูลราคาและต้นทุน USD ยังไม่ครบ · ' : ''}{scope}</small>
-        </article>)}
       </div>
 
       {assetSummary}
