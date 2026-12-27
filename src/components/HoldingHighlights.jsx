@@ -2,7 +2,7 @@ const amount = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'TH
 const percent = new Intl.NumberFormat('th-TH', { style: 'percent', signDisplay: 'always', maximumFractionDigits: 2 });
 
 export default function HoldingHighlights({ holdings, masked }) {
-  const eligible = holdings.filter(row => row.sharesOwned > 0 && row.currentPrice > 0 &&
+  const eligible = holdings.filter(row => row.sharesOwned > 0 && row.currentValue >= 1 && row.currentPrice > 0 &&
     row.costBasis > 0 && Number.isFinite(row.unrealizedGain) && Number.isFinite(row.unrealizedGainPct));
   const rankings = eligible.reduce((result, row) => {
     if (row.unrealizedGain > 0 && (!result.gain || row.unrealizedGain > result.gain.unrealizedGain)) result.gain = row;
@@ -11,9 +11,9 @@ export default function HoldingHighlights({ holdings, masked }) {
     return result;
   }, {});
   const cards = [
-    ['กำไรสูงสุด (บาท)', rankings.gain, 'ยังไม่มีรายการกำไร', false],
-    ['ดึงพอร์ตลงมากสุด (บาท)', rankings.loss, 'ยังไม่มีรายการขาดทุน', false],
-    ['ผลตอบแทนสูงสุด (%)', rankings.rate, 'ยังไม่มีผลตอบแทนเป็นบวก', true],
+    ['กำไรสูงสุด (บาท)', rankings.gain, 'ไม่พบรายการกำไรในข้อมูลที่ประเมินได้', false],
+    ['ดึงพอร์ตลงมากสุด (บาท)', rankings.loss, 'ไม่พบรายการขาดทุนในข้อมูลที่ประเมินได้', false],
+    ['ผลตอบแทนสูงสุด (%)', rankings.rate, 'ไม่พบรายการผลตอบแทนบวกในข้อมูลที่ประเมินได้', true],
   ];
 
   return <section className="glass-card holding-highlights" aria-label="ไฮไลต์พอร์ต">
@@ -34,7 +34,7 @@ export default function HoldingHighlights({ holdings, masked }) {
           </div>;
         })}
       </dl>
-      <p className="asset-return-note">กำไร/ขาดทุนที่ยังไม่รับรู้ในบาท รวมผลค่าเงิน · เฉพาะรายการที่ยังถือและมีราคาและต้นทุนครบ</p>
+      <p className="asset-return-note">กำไร/ขาดทุนที่ยังไม่รับรู้ในบาท รวมผลค่าเงิน · รายการที่มีต้นทุนครบและมูลค่าที่ถืออย่างน้อย ฿1</p>
     </> : <p className="asset-return-note">ยังไม่มีรายการที่ถือและมีราคาและต้นทุนครบสำหรับจัดอันดับ</p>}
   </section>;
 }
