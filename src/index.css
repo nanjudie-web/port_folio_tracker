@@ -942,6 +942,13 @@ body { background: var(--bg-main); }
 .dashboard-summary-metrics .metric-card { min-height: 108px; min-width: 0; }
 .dashboard-summary-metrics .metric-label { line-height: 1.4; white-space: normal; }
 .dividend-disclosure-total { display: inline-block; margin-inline-start: 12px; font-weight: 500; }
+.holding-highlights { display: grid; gap: 12px; }
+.holding-highlights h2 { font-size: 16px; }
+.holding-highlight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 8px; }
+.holding-highlight-grid > div { min-width: 0; border: 1px solid var(--border-color); border-radius: 8px; padding: 9px 11px; }
+.holding-highlight-grid dt { color: var(--text-secondary); font-size: 12px; }
+.holding-highlight-grid dd { display: flex; flex-wrap: wrap; gap: 4px 9px; align-items: baseline; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.holding-highlight-grid dd strong { overflow-wrap: anywhere; }
 @media (max-width: 520px) {
   .dashboard-summary-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
