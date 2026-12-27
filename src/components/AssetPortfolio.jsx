@@ -1,6 +1,5 @@
 import { ASSET_SHEET_URL, assetPortfolios, summarizeAssetTrades } from '../utils/assetPortfolios';
 import { heldReturnLabels, heldUsdScope } from '../utils/fxBreakdown';
-import PortfolioPlanner from './PortfolioPlanner';
 
 const quantityFormat = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 12 });
 const pct = new Intl.NumberFormat('th-TH', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2 });
@@ -37,22 +36,16 @@ export function PortfolioReturnSummary({ totals, portfolio, masked, valuations, 
             <span>{money(gain)}</span>
           </dd>
         </div>
-        <div><dt title={netCapitalHint}>เงินลงทุนสุทธิ</dt><dd>{money(currentInvested)}</dd></div>
       </dl>
       <a className="dashboard-detail-link" href="#dashboard-pnl" onClick={() => {
         const detail = document.getElementById('dashboard-pnl');
         if (detail) detail.open = true;
       }}>ดูที่มาของกำไร/ขาดทุน ↓</a>
-      <details className="asset-return-note">
-        <summary>เงินลงทุนและยอดซื้อสะสม</summary>
-        <p>มูลค่าสินทรัพย์ที่ถือ {money(totals.currentValue)} · เงินสด {money(currentCash)} · ยอดซื้อสะสม {money(totals.buyCost)}</p>
-      </details>
       {totals.missingPrices > 0 && <p className="asset-return-note">ขาดราคา {totals.missingPrices} สินทรัพย์ · มูลค่าพอร์ตแสดงเฉพาะส่วนที่มีราคา</p>}
       {incomplete && <p className="asset-return-note">ยอดรวมอิงรายการที่อ่านและคำนวณได้แล้ว</p>}
     </article>
     <AssetReturnCards valuations={valuations} masked={masked} allocationBase={totals.currentValue + currentCash}
       onSelectAsset={onSelectAsset} currency={currency} thbRate={thbRate} />
-    <PortfolioPlanner valuations={valuations} masked={masked} />
   </section>;
 }
 
@@ -115,10 +108,6 @@ export function AssetReturnCards({ valuations, masked, showGoldQuote = false, al
             )}
             {value.missingPrices > 0 && <p className="asset-return-note">ขาดราคา {value.missingPrices} สินทรัพย์</p>}
             {value.incomplete && <p className="asset-return-note">มีรายการที่ยังคำนวณไม่ได้</p>}
-            <details className="asset-return-note">
-              <summary>เงินลงทุนและยอดซื้อสะสม</summary>
-              <p>เงินลงทุนสุทธิ {money(value.currentInvested)} · ยอดซื้อสะสม {money(value.buyCost)}</p>
-            </details>
           </article>;
         })}
       </div>

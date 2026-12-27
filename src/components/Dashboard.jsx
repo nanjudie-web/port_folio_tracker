@@ -52,7 +52,6 @@ export default function Dashboard({
   masked = false,
   onToggleMask,
   portfolioData, 
-  costSummary,
   transactions,
   dividendTransactions = transactions,
   mwr, 
@@ -73,11 +72,12 @@ export default function Dashboard({
   sheetSyncError,
   lastSynced,
   portfolioSummary,
+  portfolioPlanner,
   assetSummary,
   benchmarksList = [],
   onAddBenchmark
 }) {
-  const { history, cashFlows, currentValue, currentInvested, currentCash, inferredDeposits = 0 } = portfolioData;
+  const { history, cashFlows, currentValue, currentInvested, currentCash } = portfolioData;
   const dividendEstimate = useDividendEstimates(dividendTransactions, transactions, liveThbRate);
   const [sheetInput, setSheetInput] = useState('');
   
@@ -483,16 +483,14 @@ export default function Dashboard({
       </div>
 
       {portfolioSummary}
-      {!portfolioSummary && !valuationIncomplete && <div className="metrics-grid portfolio-metrics">
+      <div className="metrics-grid dashboard-summary-metrics">
+      {!portfolioSummary && !valuationIncomplete && <>
         {/* Net Portfolio Value */}
         <div className="glass-card metric-card primary">
           <span className="metric-label">Net Value</span>
           <span className="metric-value">{formatCur(currentValue)}</span>
           <div style={{ display: 'flex', gap: '10px', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
             <span>Cash: {formatCur(currentCash)}</span>
-            <span title={inferredDeposits > 0 ? 'รวมเงินเข้าที่ระบบอนุมานจากรายการซื้อขาย' : 'เงินเข้าพอร์ตหักเงินที่ถอนออก'}>
-              เงินลงทุนสุทธิ {formatFunding(currentInvested)}
-            </span>
           </div>
         </div>
 
@@ -553,23 +551,26 @@ export default function Dashboard({
             {formatPct(mwr)}
           </span>
         </div>
-      </div>}
-
-
-      {fixedSheet && <div className="metrics-grid dashboard-fx-metrics">
-        {fxCards.map(([label, rate, scope]) => <article className="glass-card metric-card" key={label}>
+      </>}
+        {fixedSheet && fxCards.map(([label, rate, scope]) => <article className="glass-card metric-card" key={label}>
           <span className="metric-label">{label}</span>
           <strong className={`metric-value ${rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : ''}`}>{formatPct(rate)}</strong>
           <small className="asset-return-note">{rate === null && !isBtcCategory ? 'ข้อมูลราคาและต้นทุน USD ยังไม่ครบ · ' : ''}{scope}</small>
         </article>)}
-      </div>}
-      {fixedSheet && !portfolioSummary && <div className="glass-card">{costSummary}</div>}
+      </div>
 
+      {assetSummary}
+
+      {fixedSheet && <PortfolioOverview masked={masked} portfolio={portfolioData} formatMoney={formatCur} formatFunding={formatFunding} lastSynced={lastSynced}
+        category={category} missing={holdingsPerformance.length - pricedHoldings.length} hasManualNav={hasManualNav}
+        realized={realizedGain} unrealized={pricedUnrealizedGain} twr={twr} mwr={mwr} holdingsCount={holdingsPerformance.length}
+        fxBreakdown={fxBreakdown} showCashBenchmark={!isStockOrFund} />}
+
+      {portfolioPlanner}
       {portfolioSummary && <DashboardInsights transactions={transactions} holdings={allHoldingsPerformance}
         fxRows={fxBreakdown} quotes={marketQuotes} manualNav={manualNav} asOf={latestSnap?.date}
         formatMoney={formatCur} netGain={!valuationIncomplete ? totalGain : null} masked={masked} dividendEstimate={dividendEstimate} />}
 
-      {assetSummary}
       {fixedSheet && !portfolioSummary && !isStockOrFund && <div className="allocation-summary portfolio-overview-metrics">
         <div className="glass-card metric-card">
           <span className="metric-label">{valuationIncomplete ? 'มูลค่ารวมที่ประเมินได้' : 'มูลค่าพอร์ตรวม'}</span>
@@ -1014,15 +1015,16 @@ export default function Dashboard({
             {dividendEstimate.loading ? 'กำลังโหลดข้อมูล' : dividendEstimate.unavailable.length
               ? 'รวมเฉพาะรายการที่ตรวจได้' : dividendEstimate.usd > 0 && dividendEstimate.rate === null
                 ? 'รออัตราแลกเปลี่ยน USD/THB' : null}
-            {portfolioSummary && <a href="#dividend-income"> ดูรายละเอียดปันผล</a>}
+            {portfolioSummary && <a href="#dividend-income" onClick={() => {
+              const detail = document.getElementById('dividend-income');
+              if (detail) detail.open = true;
+            }}> ดูรายละเอียดปันผล</a>}
+
           </div>
         </div>
       </div>}
 
-      {fixedSheet && <PortfolioOverview masked={masked} portfolio={portfolioData} formatMoney={formatCur} formatFunding={formatFunding} lastSynced={lastSynced}
-        category={category} missing={holdingsPerformance.length - pricedHoldings.length} hasManualNav={hasManualNav}
-        realized={realizedGain} unrealized={pricedUnrealizedGain} twr={twr} mwr={mwr} holdingsCount={holdingsPerformance.length}
-        fxBreakdown={fxBreakdown} showCashBenchmark={!isStockOrFund} />}
+
 
     </div>
   );
