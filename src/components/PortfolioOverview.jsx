@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { periodReturn } from '../utils/periodReturns';
-import { heldReturnLabels, heldUsdScope } from '../utils/fxBreakdown';
 
 const tabs = ['Benchmark', 'Key Stats', 'P&L Breakdown', 'Gains & Returns'];
 const pct = new Intl.NumberFormat('en-US', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2 });
@@ -15,7 +14,7 @@ function change(value, prior, flow) {
   return { amount, rate: capital > 0 ? amount / capital : null };
 }
 
-export default function PortfolioOverview({ portfolio, formatMoney, formatFunding, lastSynced, category, missing, hasManualNav, realized, unrealized, twr, mwr, holdingsCount, fxBreakdown = [], benchmarkFxReturns, masked, costSummary }) {
+export default function PortfolioOverview({ portfolio, formatMoney, formatFunding, lastSynced, category, missing, hasManualNav, realized, unrealized, twr, mwr, holdingsCount, fxBreakdown = [], showCashBenchmark, masked }) {
   const [tab, setTab] = useState('Benchmark');
   const [range, setRange] = useState('ALL');
   const [fxPage, setFxPage] = useState(0);
@@ -44,10 +43,7 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
     { label: category === 'ทั้งหมด' ? 'ภาพรวมพอร์ตทั้งหมด' : category, value: knownValue, total: last?.totalValue, partial: missing, daily: !hasManualNav, portfolio: true },
     { label: 'ถ้าลงทุนใน NASDAQ-100 (QQQ)', value: benchmark, total: benchmark(last), daily: true },
   ];
-  if (!benchmarkFxReturns) cards.push({ label: 'ถ้าถือเงินสด', value: cashValue, total: cashValue(last), daily: true });
-  const fxCards = benchmarkFxReturns ? heldReturnLabels(category)
-    .map((label, index) => [label, [benchmarkFxReturns.priceReturn, benchmarkFxReturns.returnWithFx][index]]) : [];
-
+  if (showCashBenchmark) cards.push({ label: 'ถ้าถือเงินสด', value: cashValue, total: cashValue(last), daily: true });
   function summary(card) {
     const daily = (point, prior) => card.daily && point && prior
       ? change(card.value(point), card.value(prior), point.totalInvested - prior.totalInvested) : null;
@@ -102,18 +98,8 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
         </select>}
       </div>
     </div>
-    {costSummary}
     {tab === 'Benchmark' ? <div className="overview-values">
       {cards.map(summary)}
-      {fxCards.map(([label, rate]) => (
-        <article key={label} className="overview-value">
-          <h3>{label}</h3>
-          <div className={rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : undefined}>
-            <strong>{Number.isFinite(rate) ? pct.format(rate) : '—'}</strong>
-          </div>
-          <small>{heldUsdScope} · ทั้งช่วง</small>
-        </article>
-      ))}
     </div>
       : <dl className="overview-values">{detail[tab].map(([label, value]) => <div key={label} className="overview-value">
         <dt>{label}</dt><dd><strong>{value}</strong></dd>

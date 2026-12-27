@@ -1,6 +1,7 @@
 import DividendEstimate from './DividendEstimate';
 
 const yearFormatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Bangkok', year: 'numeric' });
+const dividendBaht = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
 
 export default function DashboardInsights({ transactions, holdings, fxRows, quotes, manualNav, asOf, formatMoney, netGain, masked, dividendEstimate }) {
   const open = holdings.filter(row => row.sharesOwned > 0);
@@ -81,8 +82,12 @@ export default function DashboardInsights({ transactions, holdings, fxRows, quot
       {!open.length && <p className="asset-return-note">ยังไม่มีสถานะที่ถืออยู่</p>}
     </details>
 
-    <section className="glass-card dashboard-details" id="dividend-income" aria-label="สรุปเงินปันผลที่ได้รับ">
-      <h2>เงินปันผลปี {year}</h2>
+    <details className="glass-card dashboard-details dividend-disclosure" id="dividend-income">
+      <summary><span>เงินปันผลปี {year}</span>
+        {Number.isFinite(dividendEstimate.totalThb) && <small className="asset-return-note dividend-disclosure-total">
+          ประมาณการก่อนภาษี {masked ? '••••••' : dividendBaht.format(dividendEstimate.totalThb)}
+        </small>}
+      </summary>
       <DividendEstimate summary={dividendEstimate} masked={masked} />
       <h3>ปันผลสุทธิที่ได้รับจริง</h3>
       {yearly.length ? <>
@@ -94,6 +99,6 @@ export default function DashboardInsights({ transactions, holdings, fxRows, quot
               {row.taxCount > 0 && row.taxCount < row.count && ` (${row.taxCount}/${row.count})`}</td></tr>)}</tbody>
         </table></div>
       </> : <p className="asset-return-note">ยังไม่พบรายการรับปันผลปีนี้ในข้อมูลที่ซิงก์ ยอดเงินจริงอาจอยู่ในรายการเดินบัญชีของโบรกเกอร์</p>}
-    </section>
+    </details>
   </>;
 }

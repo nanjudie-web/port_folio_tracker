@@ -1,6 +1,6 @@
-// Stock Analysis annual ratio tables retrieved on 2026-12-25.
+// Stock Analysis annual ratio tables rechecked on 2026-12-27.
 // Each metric contains the current multiple followed by positive fiscal-year observations.
-export const valuationSnapshotDate = '2026-12-25';
+export const valuationSnapshotDate = '2026-12-27';
 
 export const valuationSnapshots = {
   "AMZN": {"price":274.21,"priceType":"close","priceDate":"2026-12-24","metrics":{"P/E":[22.16,31.77,38.94,51.61,50.68],"P/S":[3.72,3.44,3.62,2.73,1.67,3.6]}},

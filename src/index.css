@@ -938,6 +938,31 @@ body { background: var(--bg-main); }
 .overview-fx-breakdown th[scope="row"] { text-align: left; }
 .portfolio-overview-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .portfolio-overview-metrics-compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dashboard-summary-metrics { grid-template-columns: repeat(auto-fill, minmax(min(100%, 174px), 1fr)); gap: 10px; }
+.dashboard-summary-metrics .metric-card { min-height: 108px; min-width: 0; }
+.dashboard-summary-metrics .metric-label { line-height: 1.4; white-space: normal; }
+.dividend-disclosure-total { display: inline-block; margin-inline-start: 12px; font-weight: 500; }
+.holding-highlights { display: grid; gap: 12px; }
+.holding-highlights h2 { font-size: 16px; }
+.holding-highlight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 8px; }
+.holding-highlight-grid > div { min-width: 0; border: 1px solid var(--border-color); border-radius: 8px; padding: 9px 11px; }
+.holding-highlight-grid dt { color: var(--text-secondary); font-size: 12px; }
+.holding-highlight-grid dd { display: flex; flex-wrap: wrap; gap: 4px 9px; align-items: baseline; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.holding-highlight-grid dd strong { overflow-wrap: anywhere; }
+.holding-contributors { display: grid; gap: 10px; border-top: 1px solid var(--border-color); padding-top: 12px; }
+.holding-contributor-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.holding-contributor-header h3, .holding-contributor-group h4, .holding-contribution-details h4 { margin: 0; font-size: 14px; }
+.holding-contributor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 10px; }
+.holding-contributor-group, .holding-contribution-details { min-width: 0; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; }
+.holding-contributor-group table { width: 100%; border-collapse: collapse; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.holding-contributor-group :is(th, td) { text-align: right; padding: 5px 2px; }
+.holding-contributor-group :is(th, td):first-child { text-align: left; }
+.holding-contributor-group thead th { color: var(--text-secondary); font-size: 11px; }
+.holding-contributor-group button { text-decoration: underline; text-underline-offset: 3px; }
+.holding-contribution-details .holding-highlight-grid { margin-top: 8px; }
+@media (max-width: 520px) {
+  .dashboard-summary-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .overview-fx-only { border-color: var(--color-primary); }
 @media (max-width: 1100px) { .portfolio-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .portfolio-overview-metrics { grid-template-columns: minmax(0, 1fr); } }
