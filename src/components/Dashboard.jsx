@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import LineChart from './LineChart';
 import AIChatPanel from './AIChatPanel';
+import HoldingHighlights from './HoldingHighlights';
 import PortfolioOverview from './PortfolioOverview';
 import DashboardInsights from './DashboardInsights';
 import { useDividendEstimates } from '../utils/useDividendEstimates';
@@ -680,9 +681,10 @@ export default function Dashboard({
       </div>}
 
       {!valuationIncomplete && <>
-      {!masked && <AIChatPanel portfolioData={portfolioData} holdings={holdingsPerformance} currency={currency} />}
+      {!isStockOrFund && !masked && <AIChatPanel portfolioData={portfolioData} holdings={holdingsPerformance} currency={currency} />}
 
       </>}
+      {isStockOrFund && <HoldingHighlights holdings={holdingsPerformance} masked={masked} />}
       {/* Middle Section: Integrated Performance TIMELINE COMPARISON CHART */}
       <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         
