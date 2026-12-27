@@ -22,6 +22,7 @@ import DotRecord from './components/DotRecord';
 import Performance from './components/Performance';
 import Allocation from './components/Allocation';
 import AssetPortfolio, { AssetReturnCards, PortfolioCostSummary, PortfolioReturnSummary } from './components/AssetPortfolio';
+import PortfolioPlanner from './components/PortfolioPlanner';
 import { ASSET_SHEET_URL, assetPortfolios, assetQuoteSymbols, fetchAssetPortfolios, goldSpotComparison, toAssetTransaction } from './utils/assetPortfolios';
 import ManualNav from './components/ManualNav';
 import { applyManualNav, NAV_KEY } from './utils/manualNav';
@@ -498,7 +499,6 @@ export default function App() {
             masked={masked}
             onToggleMask={toggleMask}
             portfolioData={portfolioData}
-            costSummary={costSummary}
             transactions={transactions}
             dividendTransactions={allDotTransactions}
             mwr={mwr}
@@ -527,6 +527,7 @@ export default function App() {
                 onSelectAsset={id => setCategory(portfolioGroups[id].label)}
                 hasMissingTrades={missingBuyAmounts > 0} />
             )}
+            portfolioPlanner={category === 'ทั้งหมด' && <PortfolioPlanner valuations={groupValuations} masked={masked} />}
             assetSummary={selectedAsset && <AssetReturnCards valuations={{ [selectedAsset]: groupValuations[selectedAsset] }}
               masked={masked} showGoldQuote={selectedAsset === 'gold'} />}
           />
