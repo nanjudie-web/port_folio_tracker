@@ -684,7 +684,8 @@ export default function Dashboard({
       {!isStockOrFund && !masked && <AIChatPanel portfolioData={portfolioData} holdings={holdingsPerformance} currency={currency} />}
 
       </>}
-      {isStockOrFund && <HoldingHighlights holdings={holdingsPerformance} masked={masked} />}
+      {isStockOrFund && <HoldingHighlights key={category} holdings={holdingsPerformance} history={history}
+        transactions={transactions} cashFlows={cashFlows} masked={masked} />}
       {/* Middle Section: Integrated Performance TIMELINE COMPARISON CHART */}
       <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         
