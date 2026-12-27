@@ -21,7 +21,7 @@ import Dashboard from './components/Dashboard';
 import DotRecord from './components/DotRecord';
 import Performance from './components/Performance';
 import Allocation from './components/Allocation';
-import AssetPortfolio, { AssetReturnCards, PortfolioCostSummary, PortfolioReturnSummary } from './components/AssetPortfolio';
+import AssetPortfolio, { PortfolioCostSummary, PortfolioReturnSummary } from './components/AssetPortfolio';
 import { ASSET_SHEET_URL, assetPortfolios, assetQuoteSymbols, fetchAssetPortfolios, goldSpotComparison, toAssetTransaction } from './utils/assetPortfolios';
 import ManualNav from './components/ManualNav';
 import { applyManualNav, NAV_KEY } from './utils/manualNav';
@@ -366,6 +366,15 @@ export default function App() {
     ? `${assetSheetError}${assetSnapshot ? ' · ใช้ข้อมูลจากการซิงก์ครั้งล่าสุด' : ' · ยอดรวมยังไม่รวมทองและ BTC'}`
     : assetSheetBusy && !assetSnapshot ? 'กำลังโหลด BTC_GOLD…' : '';
   const viewError = selectedAsset ? assetSheetError : sheetSyncError;
+  const matchedTrades = new Set(transactions.map(trade => trade.id));
+  const missingHoldingSymbols = new Set(sourceRows.filter(row =>
+    ['ซื้อ', 'ขาย'].includes(row.side) && (!matchedTrades.has(row.id) ||
+      (row.side === 'ซื้อ' && row.currency === 'USD' && !row.netThb && !(row.fx > 0) && !fxByDate(row.date))),
+  ).map(row => row.currency === 'THB' && row.assetClass === 'หุ้น' ? `${row.symbol}.BK` : row.symbol));
+  const assetPage = activeTab === 'dashboard' && category !== 'ทั้งหมด';
+  const incompleteAssetPage = selectedAsset
+    ? assetsWithMissingAmounts.includes(selectedAsset) || skippedAssetRows > 0
+    : missingHoldingSymbols.size > 0;
   const costSummary = <PortfolioCostSummary currentInvested={portfolioData.currentInvested} buys={portfolioTotals.buyCost} masked={masked}
     scope={activeTab === 'transactions' ? 'Dot record' : category} />;
 
@@ -490,10 +499,10 @@ export default function App() {
         </section>}
         {activeTab === 'dashboard' && viewReady && (
           <>
-          <p className="card-subtitle" style={{ margin: '8px 0 16px' }}>
+          {!assetPage && <p className="card-subtitle" style={{ margin: '8px 0 16px' }}>
             {selectedAsset ? 'BTC_GOLD' : assetSnapshot && showAssets ? 'Dot record + BTC_GOLD' : 'Dot record'} · {sourceRows.length + extraRows.length} รายการ
             {missingBuyAmounts > 0 && ` · ขาดยอดเงินบาท ${missingBuyAmounts} รายการ`}
-          </p>
+          </p>}
           <Dashboard 
             masked={masked}
             onToggleMask={toggleMask}
@@ -527,11 +536,15 @@ export default function App() {
                 onSelectAsset={id => setCategory(portfolioGroups[id].label)}
                 hasMissingTrades={missingBuyAmounts > 0} />
             )}
-            assetSummary={selectedAsset && <AssetReturnCards valuations={{ [selectedAsset]: groupValuations[selectedAsset] }}
-              masked={masked} showGoldQuote={selectedAsset === 'gold'} />}
+            assetPage={assetPage ? {
+              asset: selectedAsset, incomplete: incompleteAssetPage, missingSymbols: missingHoldingSymbols,
+            } : null}
           />
-          {selectedAsset && <AssetPortfolio asset={selectedAsset} portfolio={assetSnapshot[selectedAsset]}
-            transactions={assetTransactions[selectedAsset]} masked={masked} />}
+          {selectedAsset && <details className="glass-card dashboard-details asset-page-secondary">
+            <summary>รายการซื้อขาย</summary>
+            <AssetPortfolio asset={selectedAsset} portfolio={assetSnapshot[selectedAsset]}
+              transactions={assetTransactions[selectedAsset]} masked={masked} />
+          </details>}
           </>
         )}
 
