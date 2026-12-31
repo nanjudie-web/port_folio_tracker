@@ -23,8 +23,8 @@ export default function PortfolioOverview({ portfolio, formatMoney, formatFundin
   const previous = history.at(-2);
   const earlier = history.at(-3);
   const knownValue = point => point && !point.hasUnpricedHoldings ? point.totalValue : null;
-  const benchCovered = history.every(point => point.resolvedPrices?.QQQ > 0);
-  const benchmark = point => benchCovered && point ? point.benchmarks?.QQQ : null;
+  const benchmark = point => (point?.benchmarkPrices ?? point?.resolvedPrices)?.QQQ > 0 &&
+    !point.benchmarkFundingIncomplete?.QQQ ? point.benchmarks?.QQQ : null;
   const cashValue = point => point?.totalInvested ?? null;
   const scoped = { ALL: null, '1M': 30, '3M': 90, '1Y': 365 }[range];
   const cutoff = last && scoped ? new Date(Date.parse(last.date) - scoped * 86400000).toISOString().slice(0, 10) : history[0]?.date;

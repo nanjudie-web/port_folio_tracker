@@ -1,6 +1,8 @@
 import { getFundNavSource } from '../src/utils/wealthxNav.js';
 import { fetchFinnomenaNav } from '../scripts/update-finnomena-nav.js';
 import savedFinnomenaNav from '../data/finnomena-nav.json' with { type: 'json' };
+// KKPAM's official Excel export, fund 549, since inception (through 2026-12-29).
+import kkpUs500Nav from '../data/kkp-us500-uh-e-nav.json' with { type: 'json' };
 
 const navDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok' });
 const savedNavUrl = 'https://raw.githubusercontent.com/nanjudie-web/port_folio_tracker/main/data/finnomena-nav.json';
@@ -51,7 +53,8 @@ export default async function fundNav(req, res) {
 
   try {
     const { name, id } = source;
-    const navs = name === 'Finnomena' ? await getFinnomenaNav(id) : await getWealthxNav(id);
+    const navs = name === 'KKPAM' ? Object.entries(kkpUs500Nav)
+      : name === 'Finnomena' ? await getFinnomenaNav(id) : await getWealthxNav(id);
 
     const prices = {};
     const sources = {};

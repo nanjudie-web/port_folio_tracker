@@ -255,10 +255,25 @@ export default function App() {
     return merged;
   }, [customAssets, thbRate, liveThbRate, today, fxByDate, manualNav, fundSymbols, uniqueSymbols, benchmarksList]);
 
+  // Benchmarks model dividend reinvestment with adjusted close; never use adjusted
+  // close for actual holdings, whose dividends belong in the transaction ledger.
+  const mergedBenchmarkPrices = useMemo(() => {
+    const merged = {};
+    for (const { symbol } of benchmarksList) {
+      const quote = customAssets[symbol];
+      if (!quote || quote.failed || !['USD', 'THB'].includes(quote.currency)) continue;
+      for (const [date, price] of Object.entries(quote.adjustedPrices ?? {})) {
+        const rate = quote.currency === 'THB' ? 1 : fxByDate(date);
+        if (price > 0 && rate > 0) (merged[date] ??= {})[symbol] = price * rate;
+      }
+    }
+    return merged;
+  }, [customAssets, benchmarksList, fxByDate]);
+
   // 6. Calculate Portfolio snapshot on merged prices
   const portfolioData = useMemo(() => {
-    return calculateDailyPortfolio(transactions, mergedPrices, benchmarksList.map(b => b.symbol));
-  }, [transactions, mergedPrices, benchmarksList]);
+    return calculateDailyPortfolio(transactions, mergedPrices, benchmarksList.map(b => b.symbol), mergedBenchmarkPrices);
+  }, [transactions, mergedPrices, benchmarksList, mergedBenchmarkPrices]);
   const assetsInView = selectedAsset ? [selectedAsset] : showAssets ? assetKeys : [];
   const assetsWithMissingAmounts = assetsInView.filter(asset =>
     (assetSnapshot?.[asset].trades.length ?? 0) > assetTransactions[asset].length);

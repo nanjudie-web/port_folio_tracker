@@ -52,6 +52,8 @@ export async function fetchYahooFinanceData(symbol) {
     const closes = result.indicators?.quote?.[0]?.close || [];
     
     const prices = {};
+    const adjustedPrices = {};
+    const adjustedCloses = result.indicators?.adjclose?.[0]?.adjclose || [];
     let lastValidPrice = 0;
 
     for (let i = 0; i < timestamps.length; i++) {
@@ -59,6 +61,7 @@ export async function fetchYahooFinanceData(symbol) {
       // Convert Unix timestamp (seconds) to YYYY-MM-DD
       const dateStr = new Date(ts * 1000).toISOString().split('T')[0];
       const price = closes[i];
+      if (Number.isFinite(adjustedCloses[i]) && adjustedCloses[i] > 0) adjustedPrices[dateStr] = adjustedCloses[i];
 
       if (price !== null && price !== undefined && !isNaN(price)) {
         prices[dateStr] = parseFloat(price.toFixed(4));
@@ -73,7 +76,7 @@ export async function fetchYahooFinanceData(symbol) {
       name,
       currency: meta.currency,
       latestPrice: parseFloat(latestPrice.toFixed(4)) || parseFloat(lastValidPrice.toFixed(4)) || 0,
-      prices
+      prices, adjustedPrices
     };
   } catch (error) {
     console.error(`Error in fetchYahooFinanceData for ${cleanSymbol}:`, error);

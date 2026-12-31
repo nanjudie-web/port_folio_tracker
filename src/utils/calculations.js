@@ -29,6 +29,8 @@ function solveIRR(timedFlows) {
   
   let f_low = f(low);
   let f_high = f(high);
+  if (Math.abs(f_low) < 1e-7) return low;
+  if (Math.abs(f_high) < 1e-7) return high;
   
   // Expand bounds if signs are the same
   if (f_low * f_high > 0) {
@@ -72,7 +74,7 @@ function solveIRR(timedFlows) {
  * where amount is negative for outflows (buying/depositing) and positive for inflows (selling/value).
  */
 export function calculateMWR(cashFlows, finalValue, finalDateStr, { annualized = false } = {}) {
-  if (cashFlows.length === 0) return 0;
+  if (cashFlows.length === 0) return null;
   
   // Format cash flows for IRR calculation
   // We treat cash deposits as negative cash flows (capital invested)
@@ -92,7 +94,7 @@ export function calculateMWR(cashFlows, finalValue, finalDateStr, { annualized =
   const endDate = flows[flows.length - 1].date;
   const durationDays = (endDate - startDate) / (1000 * 60 * 60 * 24);
 
-  if (durationDays <= 0) return 0;
+  if (durationDays <= 0) return null;
 
   // Normalize time fractions between 0 and 1 to prevent exponents from exploding
   const timedFlows = flows.map(cf => {
@@ -120,7 +122,7 @@ export function calculateMWR(cashFlows, finalValue, finalDateStr, { annualized =
 /**
  * Computes daily portfolio states and returns time series for charts
  */
-export function calculateDailyPortfolio(transactions, historicalPrices, benchmarkSymbols = ['SPY', 'QQQ', 'BTC']) {
+export function calculateDailyPortfolio(transactions, historicalPrices, benchmarkSymbols = ['SPY', 'QQQ', 'BTC'], benchmarkPrices = null) {
   const sortedTransactions = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
   
   // Get date range from first transaction or 2024-01-01 to the latest price date
@@ -155,16 +157,21 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
   // Market series only contain trading days. Keep the latest close so weekends
   // and holidays are valued at the prior close instead of at zero.
   const lastKnownPrices = {};
+  const lastKnownBenchmarkPrices = {};
+  for (const date of priceDates.filter(date => date < startDate)) Object.assign(lastKnownPrices, historicalPrices[date]);
+  for (const date of Object.keys(benchmarkPrices ?? {}).sort().filter(date => date < startDate)) Object.assign(lastKnownBenchmarkPrices, benchmarkPrices[date]);
   
   // Benchmark simulation states
   const benchmarkHoldings = Object.fromEntries(
-    benchmarkSymbols.map(symbol => [symbol, { shares: 0 }])
+    benchmarkSymbols.map(symbol => [symbol, { shares: 0, fundingIncomplete: false }])
   );
 
   // Loop through each day
   for (const date of dates) {
     Object.assign(lastKnownPrices, historicalPrices[date] || {});
     const prices = lastKnownPrices;
+    Object.assign(lastKnownBenchmarkPrices, benchmarkPrices?.[date] || {});
+    const benchPrices = benchmarkPrices ? lastKnownBenchmarkPrices : prices;
     const dailyTx = sortedTransactions.filter(t => t.date === date);
     let netCashFlowThisDay = 0; // tracking external cash flows
     
@@ -212,14 +219,16 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
       
       // Simulate benchmark purchase/sale
       for (const bench of Object.keys(benchmarkHoldings)) {
-        if (prices[bench]) {
-          const benchPrice = prices[bench];
+        if (benchPrices[bench] > 0) {
+          const benchPrice = benchPrices[bench];
           const flowAmount = -netCashFlowThisDay; // positive is deposit
           if (flowAmount > 0) {
             benchmarkHoldings[bench].shares += flowAmount / benchPrice;
           } else if (flowAmount < 0) {
             benchmarkHoldings[bench].shares += flowAmount / benchPrice; // decreases shares
           }
+        } else {
+          benchmarkHoldings[bench].fundingIncomplete = true;
         }
       }
     }
@@ -243,7 +252,7 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
     // Benchmark valuations
     const benchmarkValuations = {};
     for (const bench of Object.keys(benchmarkHoldings)) {
-      const price = prices[bench] || 0;
+      const price = benchPrices[bench] || 0;
       const shares = benchmarkHoldings[bench].shares;
       benchmarkValuations[bench] = shares * price;
     }
@@ -265,8 +274,10 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
       totalDividends,
       holdingsBreakdown,
       resolvedPrices: { ...prices },
+      benchmarkPrices: { ...benchPrices },
       hasUnpricedHoldings,
       benchmarks: benchmarkValuations,
+      benchmarkFundingIncomplete: Object.fromEntries(Object.entries(benchmarkHoldings).map(([symbol, state]) => [symbol, state.fundingIncomplete])),
       simpleReturn,
       benchmarkSimpleReturn
     });
@@ -309,8 +320,8 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
 
     // Daily return & TWR for benchmarks
     for (const bench of Object.keys(benchmarkTWRFactors)) {
-      const prices = current.resolvedPrices;
-      const prevPrices = i > 0 ? prev.resolvedPrices : null;
+      const prices = current.benchmarkPrices;
+      const prevPrices = i > 0 ? prev.benchmarkPrices : null;
       
       let benchDailyReturn = 0;
       if (prices && prevPrices && prices[bench] && prevPrices[bench]) {

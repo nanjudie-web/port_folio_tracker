@@ -3,6 +3,8 @@ import { periodReturn } from '../utils/periodReturns';
 
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2 });
 const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB', maximumFractionDigits: 0 });
+const nextDay = date => new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
+const signedPoints = new Intl.NumberFormat('en-US', { signDisplay: 'exceptZero', maximumFractionDigits: 2 });
 const shiftMonths = (date, months) => {
   const shifted = new Date(date);
   const day = shifted.getUTCDate();
@@ -13,7 +15,7 @@ const shiftMonths = (date, months) => {
   return shifted.toISOString().slice(0, 10);
 };
 
-function ReturnCell({ value, heatmap = false }) {
+function ReturnCell({ value, heatmap = false, difference = false }) {
   const finite = Number.isFinite(value);
   const intensity = finite ? Math.min(Math.abs(value) / 0.15, 1) : 0;
   const shade = intensity ? 0.14 + intensity * 0.58 : 0;
@@ -22,12 +24,12 @@ function ReturnCell({ value, heatmap = false }) {
     className={heatmap ? 'performance-heat-cell' : value > 0 ? 'change-up' : value < 0 ? 'change-down' : undefined}
     style={heatmap && shade ? { backgroundColor: `rgb(${color} / ${shade})` } : undefined}
   >
-    {Number.isFinite(value) ? percent.format(value) : '—'}
+    {finite ? difference ? `${signedPoints.format(value * 100)} pp` : percent.format(value) : '—'}
   </td>;
 }
 
 export default function Performance({ portfolioData, benchmarksList, onAddBenchmark, masked, costSummary }) {
-  const [method, setMethod] = useState('MWR');
+  const [method, setMethod] = useState('TWR');
   const [frequency, setFrequency] = useState('Monthly');
   const [benchmark, setBenchmark] = useState('SPY');
   const [ticker, setTicker] = useState('');
@@ -36,11 +38,12 @@ export default function Performance({ portfolioData, benchmarksList, onAddBenchm
   const first = history[0]?.date;
   const last = history.at(-1);
   const end = last?.date;
+  const missingPriceDays = history.filter(point => point.hasUnpricedHoldings).length;
   const windows = [['1M', -1], ['3M', -3], ['6M', -6], ['1Y', -12], ['2Y', -24], ['5Y', -60]];
   const ranges = end ? [
-    ...windows.slice(0, 3).map(([label, months]) => [label, shiftMonths(end, months)]),
+    ...windows.slice(0, 3).map(([label, months]) => [label, nextDay(shiftMonths(end, months))]),
     ['YTD', `${end.slice(0, 4)}-01-01`],
-    ...windows.slice(3).map(([label, months]) => [label, shiftMonths(end, months)]),
+    ...windows.slice(3).map(([label, months]) => [label, nextDay(shiftMonths(end, months))]),
     ['All', first], ['Annualized', first],
   ] : [];
   const value = (start, finish, symbol, annualized) => periodReturn(history, cashFlows, start, finish, method, symbol, annualized);
@@ -52,9 +55,18 @@ export default function Performance({ portfolioData, benchmarksList, onAddBenchm
     if (!buckets.has(key)) buckets.set(key, { start: point.date, end: point.date });
     else buckets.get(key).end = point.date;
   }
-  const historical = [...buckets].reverse().map(([label, dates]) => ({
-    label, portfolio: value(dates.start, dates.end), benchmark: value(dates.start, dates.end, benchmark),
-  }));
+  const historical = [...buckets].reverse().map(([label, dates]) => {
+    const year = Number(dates.start.slice(0, 4));
+    const month = Number(dates.start.slice(5, 7));
+    const span = frequency === 'Monthly' ? 1 : frequency === 'Quarterly' ? 3 : 12;
+    const openingMonth = Math.floor((month - 1) / span) * span;
+    const calendarStart = new Date(Date.UTC(year, openingMonth, 1)).toISOString().slice(0, 10);
+    const calendarEnd = new Date(Date.UTC(year, openingMonth + span, 0)).toISOString().slice(0, 10);
+    return {
+      label, partial: dates.start > calendarStart || dates.end < calendarEnd,
+      portfolio: value(dates.start, dates.end), benchmark: value(dates.start, dates.end, benchmark),
+    };
+  });
   const chartPeriods = historical.slice(0, 12).reverse();
   const chartMax = Math.max(0.01, ...chartPeriods.flatMap(row => [Math.abs(row.portfolio ?? 0), Math.abs(row.benchmark ?? 0)]));
 
@@ -82,7 +94,7 @@ export default function Performance({ portfolioData, benchmarksList, onAddBenchm
       <h2 className="card-title">Total Return vs Benchmarks</h2>
       {costSummary}
       <div className="gmail-import-controls" role="group" aria-label="วิธีคำนวณผลตอบแทน">
-        {['MWR', 'TWR', 'SR'].map(option => <button key={option} type="button" className={`btn ${method === option ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={method === option} onClick={() => setMethod(option)}>{option}</button>)}
+        {['TWR', 'MWR', 'SR'].map(option => <button key={option} type="button" className={`btn ${method === option ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={method === option} onClick={() => setMethod(option)}>{option === 'SR' ? 'Simple Return' : option}</button>)}
       </div>
       <div className="table-container"><table className="data-table">
         <thead><tr><th>Benchmark</th>{ranges.map(([label]) => <th key={label}>{label}</th>)}</tr></thead>
@@ -93,7 +105,8 @@ export default function Performance({ portfolioData, benchmarksList, onAddBenchm
           </tr>
         ))}</tbody>
       </table></div>
-      <p className="performance-note">คำนวณใน THB · MWR ใช้เงินเข้าออกตามวันที่ โดยประมาณเงินฝากจากรายการซื้อขายในชีท · ขีดหมายถึงข้อมูลราคาไม่ครบหรือคำนวณช่วงนั้นไม่ได้</p>
+      <p className="performance-note">ผลตอบแทนเป็นเงินบาท · Benchmark ใช้ราคาที่ปรับเงินปันผล (Adjusted Close) · — หมายถึงข้อมูลไม่ครบหรือคำนวณไม่ได้</p>
+      <p className="performance-note">ผลตอบแทนพอร์ตอยู่ระหว่างกระทบยอดกับ Statement · ใช้กระแสเงินสดที่ประมาณจากธุรกรรมและรวมเฉพาะปันผลที่บันทึกแล้ว{missingPriceDays > 0 && ` · ขาดราคาของสินทรัพย์ที่ถืออย่างน้อยหนึ่งรายการใน ${missingPriceDays.toLocaleString('th-TH')} วัน`}</p>
     </section>
     <section className="glass-card">
       <h2 className="card-title">Historical Return</h2>
@@ -125,10 +138,11 @@ export default function Performance({ portfolioData, benchmarksList, onAddBenchm
       <div className="table-container"><table className="data-table performance-heatmap">
         <thead><tr><th>Period</th><th>Portfolio</th><th>{benchmark}</th><th>vs {benchmark}</th></tr></thead>
         <tbody>{historical.map(row => <tr key={row.label}>
-          <th scope="row">{row.label}</th><ReturnCell heatmap value={row.portfolio} /><ReturnCell heatmap value={row.benchmark} />
-          <ReturnCell heatmap value={row.portfolio === null || row.benchmark === null ? null : row.portfolio - row.benchmark} />
+          <th scope="row">{row.label}{row.partial ? ' *' : ''}</th><ReturnCell heatmap value={row.portfolio} /><ReturnCell heatmap value={row.benchmark} />
+          <ReturnCell heatmap difference value={row.portfolio === null || row.benchmark === null ? null : row.portfolio - row.benchmark} />
         </tr>)}</tbody>
       </table></div>
+      <p className="performance-note">* ช่วงเริ่มลงทุนหรือช่วงล่าสุด อาจไม่เต็มช่วงปฏิทิน · vs Benchmark แสดงส่วนต่างเป็นจุดเปอร์เซ็นต์</p>
     </section>
   </div>;
 }

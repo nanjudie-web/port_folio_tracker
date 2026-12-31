@@ -12,6 +12,7 @@ const finnomenaFundIds = Object.freeze({
 
 export function getFundNavSource(symbol) {
   const code = symbol?.toUpperCase();
+  if (code === 'KKP US500-UH-E') return { name: 'KKPAM', id: code };
   if (Object.hasOwn(finnomenaFundIds, code)) return { name: 'Finnomena', id: finnomenaFundIds[code] };
   if (Object.hasOwn(wealthxFundIds, code)) return { name: 'WealthX', id: wealthxFundIds[code] };
   return null;
