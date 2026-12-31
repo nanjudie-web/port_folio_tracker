@@ -1,7 +1,7 @@
 const amount = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB', maximumFractionDigits: 0 });
 const percent = new Intl.NumberFormat('th-TH', { style: 'percent', signDisplay: 'always', maximumFractionDigits: 2 });
 
-export default function HoldingHighlights({ holdings, history, transactions, cashFlows, masked }) {
+export default function HoldingHighlights({ holdings, history, transactions, cashFlows, masked, totalLabel }) {
   const eligible = holdings.filter(row => row.sharesOwned > 0 && row.currentValue >= 1 && row.currentPrice > 0 &&
     row.costBasis > 0 && Number.isFinite(row.unrealizedGain) && Number.isFinite(row.unrealizedGainPct));
   const rankings = eligible.reduce((result, row) => {
@@ -18,6 +18,7 @@ export default function HoldingHighlights({ holdings, history, transactions, cas
 
   return <section className="glass-card holding-highlights" aria-label="ไฮไลต์พอร์ต">
     <h2>ไฮไลต์พอร์ต</h2>
+    <p className="asset-return-note">{totalLabel ?? 'จำนวนสินทรัพย์ทั้งหมด'}: <strong>{holdings.filter(row => row.sharesOwned > 0).length}</strong></p>
     {eligible.length > 0 ? <>
       <dl className="holding-highlight-grid">
         {cards.map(([label, row, empty, rateFirst]) => {

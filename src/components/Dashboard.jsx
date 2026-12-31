@@ -98,6 +98,36 @@ export default function Dashboard({
   const [ledgerFilters, setLedgerFilters] = useState({});
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerPageSize, setLedgerPageSize] = useState(25);
+  const [stockGroups, setStockGroups] = useState(() => {
+    try {
+      const groups = JSON.parse(localStorage.getItem('portfolio_stock_groups_v1'));
+      return Array.isArray(groups) ? groups.filter(group => typeof group.name === 'string' && Array.isArray(group.symbols)) : [];
+    } catch { return []; }
+  });
+  const [activeStockGroup, setActiveStockGroup] = useState('');
+  const [editingStockGroup, setEditingStockGroup] = useState(null);
+  const [groupName, setGroupName] = useState('');
+  const [groupSymbols, setGroupSymbols] = useState([]);
+  useEffect(() => {
+    try { localStorage.setItem('portfolio_stock_groups_v1', JSON.stringify(stockGroups)); } catch { /* session-only */ }
+  }, [stockGroups]);
+  function openStockGroup(group = null) {
+    setEditingStockGroup(group?.id ?? '');
+    setGroupName(group?.name ?? '');
+    setGroupSymbols(group?.symbols ?? []);
+  }
+  function saveStockGroup(event) {
+    event.preventDefault();
+    const name = groupName.trim();
+    if (!name || stockGroups.some(group => group.id !== editingStockGroup && group.name.toLowerCase() === name.toLowerCase())) return;
+    const id = editingStockGroup || crypto.randomUUID();
+    setStockGroups(prev => [...prev.filter(group => group.id !== id).map(group => ({
+      ...group, symbols: group.symbols.filter(symbol => !groupSymbols.includes(symbol)),
+    })), { id, name, symbols: groupSymbols }]);
+    setActiveStockGroup(id);
+    setLedgerPage(1);
+    setEditingStockGroup(null);
+  }
   const [allocationTargets, setAllocationTargets] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(allocationTargetKey));
@@ -129,7 +159,7 @@ export default function Dashboard({
   const isFundCategory = category === 'กองทุน / ETF';
   const showStockValuation = category === 'หุ้น';
   const isStockOrFund = showStockValuation || isFundCategory;
-  const holdingsColumnCount = 9 + Number(showStockValuation) + Number(isStockOrFund);
+  const holdingsColumnCount = 9 + 2 * Number(showStockValuation) + Number(isStockOrFund);
   const editAllocationTarget = (symbol, label = symbol) => {
     const targetKey = `${isFundCategory ? 'fund' : 'stock'}:${symbol}`;
     const value = allocationTargets[targetKey] ?? '';
@@ -350,7 +380,10 @@ export default function Dashboard({
 
     return sortedHoldings.filter(hold => {
       const allocation = currentValue > 0 && hold.currentPrice > 0 ? (hold.currentValue / currentValue) * 100 : null;
-      return (!ledgerFilters.symbol || hold.symbol.toLowerCase().includes(ledgerFilters.symbol.toLowerCase()))
+      const groupMatch = !showStockValuation || !activeStockGroup || (activeStockGroup === 'ungrouped'
+        ? !stockGroups.some(group => group.symbols.includes(hold.symbol))
+        : stockGroups.some(group => group.id === activeStockGroup && group.symbols.includes(hold.symbol)));
+      return groupMatch && (!ledgerFilters.symbol || hold.symbol.toLowerCase().includes(ledgerFilters.symbol.toLowerCase()))
         && numericMatches(hold.sharesOwned, ledgerFilters.shares)
         && numericMatches(hold.avgCost, ledgerFilters.avgCost)
         && numericMatches(hold.currentPrice, ledgerFilters.price)
@@ -362,7 +395,7 @@ export default function Dashboard({
         && numericMatches(hold.totalGainPct * 100, ledgerFilters.totalGainPct)
         && numericMatches(allocation, ledgerFilters.allocation);
     });
-  }, [sortedHoldings, ledgerFilters, currentValue]);
+  }, [sortedHoldings, ledgerFilters, currentValue, showStockValuation, activeStockGroup, stockGroups]);
 
   const setLedgerFilter = (key, value) => {
     setLedgerPage(1);
@@ -687,7 +720,7 @@ export default function Dashboard({
 
       </>}
       {isStockOrFund && <HoldingHighlights key={category} holdings={holdingsPerformance} history={history}
-        transactions={transactions} cashFlows={cashFlows} masked={masked} />}
+        transactions={transactions} cashFlows={cashFlows} masked={masked} totalLabel={showStockValuation ? 'จำนวนหุ้นทั้งหมด' : 'จำนวนกองทุนทั้งหมด'} />}
       {/* Middle Section: Integrated Performance TIMELINE COMPARISON CHART */}
       <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         
@@ -831,6 +864,35 @@ export default function Dashboard({
         
         {/* Left: Holdings Table with clickable Sorting headers */}
         <div className="glass-card" style={{ display: 'flex', flexDirection: 'column' }}>
+          {showStockValuation && <section style={{ marginBottom: 16 }}>
+            <div className="gmail-import-controls">
+              <select className="select-field" value={activeStockGroup} aria-label="เลือกพอร์ตหุ้น" onChange={event => { setActiveStockGroup(event.target.value); setLedgerPage(1); }}>
+                <option value="">หุ้นทั้งหมด ({holdingsPerformance.length})</option>
+                {stockGroups.map(group => <option key={group.id} value={group.id}>{group.name} ({holdingsPerformance.filter(hold => group.symbols.includes(hold.symbol)).length})</option>)}
+                <option value="ungrouped">ยังไม่จัดกลุ่ม</option>
+              </select>
+              <button type="button" className="btn btn-secondary" onClick={() => openStockGroup()}>+ สร้างพอร์ต</button>
+              {stockGroups.some(group => group.id === activeStockGroup) && <>
+                <button type="button" className="btn btn-secondary" onClick={() => openStockGroup(stockGroups.find(group => group.id === activeStockGroup))}>แก้ไข</button>
+                <button type="button" className="btn btn-secondary" onClick={() => { if (window.confirm('ลบกลุ่มนี้? ไม่ได้ลบรายการซื้อขาย')) { setStockGroups(prev => prev.filter(group => group.id !== activeStockGroup)); setActiveStockGroup(''); setLedgerPage(1); } }}>ลบกลุ่ม</button>
+              </>}
+            </div>
+            {editingStockGroup !== null && <form onSubmit={saveStockGroup} style={{ padding: 12, marginTop: 12, border: '1px solid var(--border-color)', borderRadius: 8 }}>
+              <label>ชื่อพอร์ต <input className="input-field" required maxLength={60} value={groupName} onChange={event => setGroupName(event.target.value)} placeholder="เช่น หุ้นเติบโต" /></label>
+              <p className="asset-return-note">เลือกหุ้นที่มีอยู่จริง หุ้นหนึ่งตัวอยู่ได้หนึ่งกลุ่ม การเลือกหุ้นจากกลุ่มเดิมจะย้ายหุ้นไปยังกลุ่มนี้เท่านั้น</p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px,1fr))', gap: 8, margin: '12px 0' }}>
+                {holdingsPerformance.map(hold => <label key={hold.symbol}><input type="checkbox" checked={groupSymbols.includes(hold.symbol)} onChange={event => setGroupSymbols(prev => event.target.checked ? [...prev, hold.symbol] : prev.filter(symbol => symbol !== hold.symbol))} /> {hold.symbol}</label>)}
+              </div>
+              {stockGroups.some(group => group.id !== editingStockGroup && group.name.toLowerCase() === groupName.trim().toLowerCase()) && <p role="alert">ชื่อพอร์ตซ้ำ</p>}
+              <div className="gmail-import-controls"><button type="submit" className="btn btn-primary" disabled={!groupName.trim() || stockGroups.some(group => group.id !== editingStockGroup && group.name.toLowerCase() === groupName.trim().toLowerCase())}>บันทึก ({groupSymbols.length})</button><button type="button" className="btn btn-secondary" onClick={() => setEditingStockGroup(null)}>ยกเลิก</button></div>
+            </form>}
+            {activeStockGroup && <div className="gmail-import-controls" style={{ marginTop: 10 }}>
+              <span>จำนวนหุ้น {filteredHoldings.length} ตัว</span>
+              <span>มูลค่าที่ถือ {filteredHoldings.every(hold => hold.currentPrice > 0) ? formatCur(filteredHoldings.reduce((sum, hold) => sum + hold.currentValue, 0)) : '—'}</span>
+              <span>กำไร/ขาดทุนที่ยังไม่รับรู้ {filteredHoldings.every(hold => hold.currentPrice > 0) ? formatCur(filteredHoldings.reduce((sum, hold) => sum + hold.unrealizedGain, 0)) : '—'}</span>
+            </div>}
+            <p className="asset-return-note">จัดกลุ่มเพื่อกรองตารางหุ้น · ไม่เปลี่ยนการถือครองจริง · บันทึกในเบราว์เซอร์นี้</p>
+          </section>}
           <div className="ledger-toolbar">
             <div className="ledger-tabs" role="tablist" aria-label="Holdings view">
               {['Overview', 'Cost', 'Gain', 'Price'].map(view => (
@@ -861,6 +923,7 @@ export default function Dashboard({
             <table className="data-table ledger-table">
               <thead>
                 <tr>
+                  {showStockValuation && <th scope="col">#</th>}
                   <th 
                     onClick={() => handleSort('SYMBOL')} 
                     style={{ cursor: 'pointer', userSelect: 'none', color: sortCol === 'SYMBOL' ? 'var(--color-accent)' : 'var(--text-secondary)' }}
@@ -901,7 +964,7 @@ export default function Dashboard({
               </thead>
               <tbody>
                 {filteredHoldings.length > 0 ? (
-                  visibleHoldings.map((hold) => {
+                  visibleHoldings.map((hold, index) => {
                     const isStockGainPositive = hold.unrealizedGain >= 0;
                     const hasPrice = hold.currentPrice > 0;
                     const marketQuote = manualNav[hold.symbol] ? null : marketQuotes?.[hold.symbol];
@@ -910,6 +973,7 @@ export default function Dashboard({
                     const shares = assetQuoteSymbols.has(hold.symbol) ? fractionalShares : standardShares;
                     return (
                       <tr key={hold.symbol}>
+                        {showStockValuation && <td>{(Math.min(ledgerPage, ledgerPageCount) - 1) * ledgerPageSize + index + 1}</td>}
                         <td style={{ fontWeight: '700', color: 'var(--color-accent)' }}>
                           {assetNameBySymbol[hold.symbol] ?? hold.symbol}
                           {showStockValuation && <div className="stock-symbol-price"><StockMarketPrice symbol={hold.symbol} quote={marketQuote} masked={masked} /></div>}
@@ -970,6 +1034,7 @@ export default function Dashboard({
                 )}
                 {currentCash > 0 && (
                   <tr>
+                    {showStockValuation && <td>—</td>}
                     <td style={{ fontWeight: '700', color: 'var(--text-secondary)' }}>Cash ({currency})</td>
                     <td>-</td>
                     <td>-</td>
