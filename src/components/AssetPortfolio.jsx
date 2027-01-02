@@ -19,7 +19,25 @@ export function PortfolioCostSummary({ currentInvested, buys, masked, scope }) {
   </dl>;
 }
 
-function ScorecardDetails({ holdings, currentInvested, money, complete }) {
+function CurrencyReturns({ returns, headlineHasFx, asset }) {
+  const { priceReturn, returnWithFx, fxReturn, count } = returns;
+  const metrics = [
+    ['จากราคาอย่างเดียว (USD)', priceReturn],
+    ['ผลจากค่าเงิน', fxReturn, 'กำไรขาดทุนจากค่าเงินเทียบต้นทุนเงินบาทของรายการชุดเดียวกัน'],
+    ...(!headlineHasFx ? [['รวมค่าเงิน (THB)', returnWithFx]] : []),
+  ];
+  return <div className="scorecard-currency">
+    <strong>กำไร/ขาดทุนแยกค่าเงิน</strong>
+    <dl>
+      {metrics.map(([label, value, hint]) => <div key={label}>
+        <dt title={hint}>{label}</dt><dd className={returnColor(value)}>{format(value, pct)}</dd>
+      </div>)}
+    </dl>
+    <small className="asset-return-note">{count > 0 ? heldUsdScope : asset === 'btc' ? 'ต้นทุน BTC ในชีตเป็นเงินบาท จึงยังแยกผลค่าเงินไม่ได้' : 'ยังไม่มีสถานะ USD ที่มีราคาและต้นทุนครบ'}</small>
+  </div>;
+}
+
+function ScorecardDetails({ holdings, currentInvested, money, complete, fxReturns, headlineHasFx, asset }) {
   const { costBasis, realized, unrealized, totalGain, missingPrices } = holdings;
   const hasFullValuation = complete && missingPrices === 0;
   return <details className="scorecard-details" open>
@@ -33,10 +51,11 @@ function ScorecardDetails({ holdings, currentInvested, money, complete }) {
       <div><dt title="รวมกำไรขาดทุนจากการขายและเงินปันผลที่บันทึกแล้ว">รับรู้แล้ว</dt><dd className={returnColor(complete ? realized : null)}>{money(complete ? realized : null)}</dd></div>
       <div><dt>ยังไม่รับรู้</dt><dd className={returnColor(hasFullValuation ? unrealized : null)}>{money(hasFullValuation ? unrealized : null)}</dd></div>
     </dl>
+    {fxReturns && <CurrencyReturns returns={fxReturns} headlineHasFx={headlineHasFx} asset={asset} />}
   </details>;
 }
 
-export function PortfolioReturnSummary({ totals, portfolio, masked, valuations, onSelectAsset, currency, thbRate, hasMissingTrades }) {
+export function PortfolioReturnSummary({ totals, portfolio, masked, valuations, onSelectAsset, currency, thbRate, hasMissingTrades, fxReturns }) {
   const incomplete = hasMissingTrades || Object.values(valuations).some(value => !value.available || value.incomplete);
   const { currentInvested, currentCash, currentValue } = portfolio;
   const gain = incomplete || totals.missingPrices > 0 ? null : currentValue - currentInvested;
@@ -53,7 +72,7 @@ export function PortfolioReturnSummary({ totals, portfolio, masked, valuations, 
           </dd>
         </div>
       </dl>
-      <ScorecardDetails holdings={totals} currentInvested={currentInvested} money={money} complete={!incomplete} />
+      <ScorecardDetails holdings={totals} currentInvested={currentInvested} money={money} complete={!incomplete} fxReturns={fxReturns} />
       <a className="dashboard-detail-link" href="#dashboard-pnl" onClick={() => {
         const detail = document.getElementById('dashboard-pnl');
         if (detail) detail.open = true;
@@ -84,8 +103,8 @@ export function AssetReturnCards({ valuations, masked, showGoldQuote = false, al
             ? value.currentValue / allocationBase : null;
           const gain = value.available && !value.missingPrices && !value.incomplete
             ? value.currentValue + value.currentCash - value.currentInvested : null;
-          const usesHeldReturn = Object.hasOwn(value, 'heldReturn');
-          const rate = usesHeldReturn ? value.heldReturn : gain !== null && value.currentInvested > 0 ? gain / value.currentInvested : null;
+          const usesHeldReturn = asset === 'stocks';
+          const rate = usesHeldReturn ? value.fxReturns?.returnWithFx : gain !== null && value.currentInvested > 0 ? gain / value.currentInvested : null;
           return <article className={`glass-card metric-card asset-return-card asset-scorecard${entries.length === 1 ? ' asset-scorecard-focus' : ''}`} key={asset}>
             <h2 className="metric-label">{onSelectAsset
               ? <button type="button" className="dashboard-detail-link" onClick={() => onSelectAsset(asset)}>{value.label} ›</button>
@@ -104,7 +123,7 @@ export function AssetReturnCards({ valuations, masked, showGoldQuote = false, al
               </div>
             </div>
             <ScorecardDetails holdings={value} currentInvested={value.currentInvested} money={money}
-              complete={value.available && !value.incomplete} />
+              complete={value.available && !value.incomplete} fxReturns={value.fxReturns} headlineHasFx={usesHeldReturn} asset={asset} />
             {asset === 'gold' && showGoldQuote && (
               <dl className="asset-return-details">
                   <div>
