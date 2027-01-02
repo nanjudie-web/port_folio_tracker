@@ -1,5 +1,17 @@
 import { calculateDailyPortfolio } from './calculations.js';
 
+export function tlworldSubscriptionAtCost(transactions, navs) {
+  const date = '2026-02-18';
+  // Confirm the published inception NAV before valuing this documented IPO day.
+  if (navs?.[date] > 0 || !(navs?.['2026-02-19'] > 0)) return null;
+  const purchases = transactions.filter(trade => trade.symbol === 'TLWORLD-X' && trade.date === date &&
+    trade.type === 'BUY' && trade.shares > 0 && trade.amount > 0 && trade.currency === 'THB');
+  if (!purchases.length) return null;
+  const cost = purchases.reduce((total, trade) => total + trade.amount, 0);
+  const units = purchases.reduce((total, trade) => total + trade.shares, 0);
+  return { date, costPerUnit: cost / units };
+}
+
 export function calculateUsdPricePerformance(transactions, quotes, benchmarks, thbPrices, fxByDate) {
   const priceTransactions = transactions.filter(trade => trade.type !== 'DIVIDEND');
   const converted = priceTransactions.map(trade => {
