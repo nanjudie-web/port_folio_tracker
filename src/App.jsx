@@ -26,7 +26,7 @@ import PortfolioPlanner from './components/PortfolioPlanner';
 import { ASSET_SHEET_URL, assetPortfolios, assetQuoteSymbols, fetchAssetPortfolios, goldSpotComparison, toAssetTransaction } from './utils/assetPortfolios';
 import ManualNav from './components/ManualNav';
 import { applyManualNav, NAV_KEY } from './utils/manualNav';
-import { calculateUsdPricePerformance } from './utils/usdPricePerformance';
+import { calculateUsdPricePerformance, tlworldSubscriptionAtCost } from './utils/usdPricePerformance';
 import { fetchFundNav, getFundNavSource } from './utils/wealthxNav';
 import { cacheQuote, readCachedQuote } from './utils/marketQuoteCache';
 import { periodReturn } from './utils/periodReturns';
@@ -219,6 +219,9 @@ export default function App() {
 
   // Merge market and cached price series before applying manually entered NAVs.
   const showPerformance = activeTab === 'benchmark';
+  const tlworldSubscription = useMemo(() => showPerformance
+    ? tlworldSubscriptionAtCost(transactions, customAssets['TLWORLD-X']?.prices)
+    : null, [showPerformance, transactions, customAssets]);
   const mergedPrices = useMemo(() => {
     const merged = {};
 
@@ -241,6 +244,10 @@ export default function App() {
     });
 
     applyManualNav(merged, manualNav, fundSymbols);
+    if (tlworldSubscription) {
+      const { date, costPerUnit } = tlworldSubscription;
+      (merged[date] ??= {})['TLWORLD-X'] ??= costPerUnit;
+    }
     if (showPerformance) return merged;
     // Clean up missing dates (forward-fill) to ensure mathematical calculation integrity
     const allDates = Object.keys(merged).sort();
@@ -262,7 +269,7 @@ export default function App() {
     });
 
     return merged;
-  }, [customAssets, thbRate, liveThbRate, today, fxByDate, manualNav, fundSymbols, uniqueSymbols, benchmarksList, showPerformance]);
+  }, [customAssets, thbRate, liveThbRate, today, fxByDate, manualNav, fundSymbols, uniqueSymbols, benchmarksList, showPerformance, tlworldSubscription]);
 
   // Benchmarks model dividend reinvestment with adjusted close; never use adjusted
   // close for actual holdings, whose dividends belong in the transaction ledger.
@@ -580,6 +587,7 @@ export default function App() {
             masked={masked}
             portfolioData={portfolioData}
             usdPriceData={usdPriceData}
+            tlworldSubscription={tlworldSubscription}
             isLoading={isSyncing || (showAssets && assetSheetBusy) || requiredQuoteSymbols.some(symbol => !customAssets[symbol])}
             sourceErrors={[sheetSyncError, showAssets && assetSheetError].filter(Boolean)}
             transactions={transactions}
