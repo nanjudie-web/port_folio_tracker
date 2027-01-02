@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { periodReturn } from '../utils/periodReturns';
+import { useMemo, useState } from 'react';
+import LineChart from './LineChart';
+import { cumulativeReturnSeries, periodReturn } from '../utils/periodReturns';
 
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2 });
 const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB', maximumFractionDigits: 0 });
@@ -29,11 +30,12 @@ function ReturnCell({ value, heatmap = false, difference = false }) {
 }
 
 export default function Performance({ portfolioData, usdPriceData, benchmarksList, onAddBenchmark, masked, costSummary,
-  isLoading = false, sourceErrors = [], transactions = [], tlworldSubscription }) {
+  isLoading = false, sourceErrors = [], transactions = [], tlworldSubscription, scope = 'ทั้งหมด' }) {
   const [method, setMethod] = useState('TWR');
   const [basis, setBasis] = useState('price-usd');
   const [frequency, setFrequency] = useState('Annually');
   const [benchmark, setBenchmark] = useState('SPY');
+  const [lineRange, setLineRange] = useState('last-year');
   const [ticker, setTicker] = useState('');
   const [status, setStatus] = useState('');
   const usdPriceOnly = basis === 'price-usd' && Boolean(usdPriceData);
@@ -62,6 +64,18 @@ export default function Performance({ portfolioData, usdPriceData, benchmarksLis
     ...windows.slice(3).map(([label, months]) => [label, nextDay(shiftMonths(end, months))]),
     ['All', first], ['Annualized', first],
   ] : [];
+  const previousYear = end ? Number(end.slice(0, 4)) - 1 : null;
+  const hasPreviousYear = Boolean(first && previousYear && first <= `${previousYear}-12-31`);
+  const hasOneYear = Boolean(first && end && ranges.find(([label]) => label === '1Y')?.[1] >= first);
+  const selectedLineRange = (lineRange === 'last-year' && !hasPreviousYear) || (lineRange === '1Y' && !hasOneYear) ? 'All' : lineRange;
+  const lineStart = selectedLineRange === 'last-year' ? [first, `${previousYear}-01-01`].sort().at(-1)
+    : ranges.find(([label]) => label === selectedLineRange)?.[1];
+  const lineEnd = selectedLineRange === 'last-year' ? `${previousYear}-12-31` : end;
+  const lineData = useMemo(() => !isLoading && !sourceErrors.length && lineStart && lineEnd
+    ? cumulativeReturnSeries(history, cashFlows, lineStart, lineEnd, returnMethod, benchmark, { missingTransactionFxDate })
+    : [], [isLoading, sourceErrors.length, history, cashFlows, lineStart, lineEnd, returnMethod, benchmark, missingTransactionFxDate]);
+  const lineLast = lineData.at(-1);
+  const scopeLabel = scope === 'ทั้งหมด' ? 'พอร์ตทั้งหมด' : scope;
   const value = (start, finish, symbol, annualized) =>
     periodReturn(history, cashFlows, start, finish, returnMethod, symbol, annualized, { missingTransactionFxDate });
   const buckets = new Map();
@@ -160,6 +174,25 @@ export default function Performance({ portfolioData, usdPriceData, benchmarksLis
         </form>
       </div>
       {status && <p role="status">{status}</p>}
+      <h3>ผลตอบแทนสะสม</h3>
+      <div className="gmail-import-controls">
+        <select className="select-field" aria-label="ช่วงกราฟผลตอบแทนสะสม" value={selectedLineRange} onChange={event => setLineRange(event.target.value)}>
+          {hasPreviousYear && <option value="last-year">ปี {previousYear}</option>}
+          <option value="YTD">YTD</option>
+          <option value="1Y" disabled={!hasOneYear}>1Y</option>
+          <option value="All">ทั้งหมด</option>
+        </select>
+        <span className="performance-note">{scopeLabel} · {returnMethod} · {usdPriceOnly ? 'USD ไม่รวมปันผล' : 'THB ผลตอบแทนรวม'}</span>
+      </div>
+      {lineData.some(point => Number.isFinite(point.portfolio) || Number.isFinite(point.benchmark)) ? <>
+        <div className="gmail-import-controls" aria-label="ผลตอบแทนสะสม ณ วันสิ้นช่วง">
+          <span style={{ color: 'var(--color-success)' }}>{scopeLabel} {Number.isFinite(lineLast?.portfolio) ? percent.format(lineLast.portfolio) : '—'}</span>
+          <span style={{ color: 'var(--color-primary)' }}>{benchmark} {Number.isFinite(lineLast?.benchmark) ? percent.format(lineLast.benchmark) : '—'}</span>
+        </div>
+        <LineChart data={lineData} keys={['portfolio', 'benchmark']} colors={{ portfolio: 'var(--color-success)', benchmark: 'var(--color-primary)' }}
+          labels={{ portfolio: scopeLabel, benchmark }} type="percentage" label={`ผลตอบแทนสะสม ${scopeLabel} เทียบ ${benchmark}`} />
+      </> : <p className="performance-note">ข้อมูลไม่ครบสำหรับช่วงที่เลือก</p>}
+      <h3>ผลตอบแทนแต่ละช่วง</h3>
       <div className="period-bars" aria-label={`ผลตอบแทนย้อนหลังของพอร์ตและ ${benchmark}`}>
         {chartPeriods.map(row => <div className="period-bar-group" key={row.label}>
           <div className="period-bar-plot">
@@ -173,7 +206,7 @@ export default function Performance({ portfolioData, usdPriceData, benchmarksLis
         </div>)}
       </div>
       <div className="table-container"><table className="data-table performance-heatmap">
-        <thead><tr><th>Period</th><th>Portfolio</th><th>{benchmark}</th><th>vs {benchmark}</th></tr></thead>
+        <thead><tr><th>Period</th><th>{scopeLabel}</th><th>{benchmark}</th><th>vs {benchmark}</th></tr></thead>
         <tbody>{historical.map(row => <tr key={row.label}>
           <th scope="row">{row.label}{row.partial ? ' *' : ''}</th><ReturnCell heatmap value={row.portfolio} /><ReturnCell heatmap value={row.benchmark} />
           <ReturnCell heatmap difference value={row.portfolio === null || row.benchmark === null ? null : row.portfolio - row.benchmark} />
