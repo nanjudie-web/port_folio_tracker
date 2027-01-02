@@ -910,12 +910,21 @@ body { background: var(--bg-main); }
 .scorecard-cumulative dd { font-size: 17px; }
 .portfolio-total-card .scorecard-ledger { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
 .portfolio-total-card .scorecard-cumulative { grid-column: auto; display: block; padding: 0; background: transparent; }
-.asset-scorecard .asset-balance-bottom, .asset-scorecard .asset-return-metrics { margin-top: 0; }
-.asset-scorecard .asset-return-kpi { min-height: 77px; }
+.asset-scorecard-headline { display: grid; align-content: start; gap: 10px; border-top: 1px solid var(--border-color); padding-top: 10px; }
+.asset-scorecard-headline .asset-balance { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; }
+.asset-scorecard-headline .asset-balance dd { margin-top: 3px; }
+.asset-scorecard .asset-return-kpi { align-content: end; min-height: 74px; }
+.asset-scorecard-focus { padding: clamp(14px, 2vw, 22px); }
+.asset-scorecard-focus .asset-scorecard-headline { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+.asset-scorecard-focus .asset-return-kpi { align-content: start; min-height: 0; }
+.asset-scorecard-focus .scorecard-ledger { grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); }
+.asset-scorecard-focus .scorecard-cumulative { grid-column: auto; display: block; padding: 0; background: transparent; }
 @media (max-width: 520px) {
-  .portfolio-total-card .scorecard-ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .portfolio-total-card .scorecard-cumulative { grid-column: 1 / -1; display: flex; padding: 8px 10px; background: var(--bg-input); }
+  .portfolio-total-card .scorecard-ledger, .asset-scorecard-focus .scorecard-ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .portfolio-total-card .scorecard-cumulative, .asset-scorecard-focus .scorecard-cumulative { grid-column: 1 / -1; display: flex; padding: 8px 10px; background: var(--bg-input); }
   .asset-scorecard .asset-return-kpi { min-height: 0; }
+  .asset-scorecard-focus .asset-scorecard-headline { grid-template-columns: 1fr 1fr; }
+  .asset-scorecard-focus .asset-balance { grid-template-columns: minmax(0, 1fr); }
 }
 .portfolio-cost { margin-block: 12px; padding: 12px; background: var(--bg-input); border-radius: 6px; }
 .allocation-summary > .portfolio-cost { grid-column: 1 / -1; margin-block: 0; }
