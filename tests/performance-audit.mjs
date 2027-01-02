@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {calculateDailyPortfolio, calculateMWR} from '../src/utils/calculations.js';
-import {periodReturn} from '../src/utils/periodReturns.js';
+import {cumulativeReturnSeries, periodReturn} from '../src/utils/periodReturns.js';
 import fundNav from '../api/fund-nav.js';
 import { toPortfolioTransaction } from '../src/utils/dotRecord.js';
 import { calculateUsdPricePerformance, tlworldSubscriptionAtCost } from '../src/utils/usdPricePerformance.js';
@@ -110,6 +110,18 @@ test('USD price-only compares the portfolio with the calendar-year raw close on 
   eq(annual(), 0.1);
   assert.equal((annual('SPY') * 100).toFixed(2), '6.08');
   assert.equal(data.currentDividends, 0);
+  const chart = cumulativeReturnSeries(data.history, data.cashFlows, '2026-01-01', '2026-12-31', 'TWR', 'SPY');
+  assert.deepEqual(chart[0], { date: '2025-12-31', portfolio: 0, benchmark: 0 });
+  assert.equal(chart.at(-1).date, '2026-12-31');
+  eq(chart.at(-1).portfolio, annual());
+  eq(chart.at(-1).benchmark, annual('SPY'));
+});
+
+test('cumulative chart leaves an unavailable series blank instead of giving it a zero baseline', () => {
+  const data = calculateDailyPortfolio(tx, prices, ['BENCH'], {});
+  const series = cumulativeReturnSeries(data.history, data.cashFlows, '2025-02-01', '2025-03-31', 'TWR', 'BENCH');
+  assert.equal(series[0].portfolio, 0);
+  assert.ok(series.every(point => point.benchmark === null));
 });
 
 test('confirmed IPO day is valued at recorded cost until an official fund NAV exists', () => {
