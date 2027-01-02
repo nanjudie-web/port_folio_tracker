@@ -29,7 +29,7 @@ function ReturnCell({ value, heatmap = false, difference = false }) {
 }
 
 export default function Performance({ portfolioData, usdPriceData, benchmarksList, onAddBenchmark, masked, costSummary,
-  isLoading = false, sourceErrors = [], transactions = [] }) {
+  isLoading = false, sourceErrors = [], transactions = [], tlworldSubscription }) {
   const [method, setMethod] = useState('TWR');
   const [basis, setBasis] = useState('price-usd');
   const [frequency, setFrequency] = useState('Annually');
@@ -139,6 +139,7 @@ export default function Performance({ portfolioData, usdPriceData, benchmarksLis
       <details className="performance-note">
         <summary>ตรวจสอบความครบถ้วนของข้อมูล{missingPriceDays.length > 0 && ` · ขาดราคา ${missingPriceDays.length.toLocaleString('th-TH')} วัน`}</summary>
         <p>ใช้ราคาล่าสุดย้อนหลังได้สูงสุด 7 วันปฏิทิน เพื่อรองรับวันหยุดตลาด</p>
+        {tlworldSubscription && <p>TLWORLD-X วันที่ {tlworldSubscription.date} ใช้มูลค่าเงินค่าจองก่อนมี NAV ครั้งแรก</p>}
         {historicalFxCount > 0 && <p>ใช้ FX ตลาดย้อนหลังแทนเรตธุรกรรม {historicalFxCount.toLocaleString('th-TH')} รายการ</p>}
         {missingTransactionFxDate && <p>ยังขาด FX ตลาดย้อนหลังตั้งแต่ {missingTransactionFxDate} จึงเว้นผลตอบแทนพอร์ตที่ได้รับผลกระทบ</p>}
         {[...missingPrices].map(([symbol, gap]) => <p key={symbol}>{symbol} · {gap.days} วัน · {gap.first === gap.last ? gap.first : `${gap.first} ถึง ${gap.last}`}</p>)}
