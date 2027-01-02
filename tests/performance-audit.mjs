@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {calculateDailyPortfolio, calculateMWR} from '../src/utils/calculations.js';
 import {periodReturn} from '../src/utils/periodReturns.js';
 import fundNav from '../api/fund-nav.js';
+import { toPortfolioTransaction } from '../src/utils/dotRecord.js';
+import { calculateUsdPricePerformance } from '../src/utils/usdPricePerformance.js';
 const eq=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
 const test=(n,f)=>{try{f();console.log('PASS',n)}catch(e){console.log('FAIL',n,e.message);process.exitCode=1}};
 test('one-year MWR, no flows',()=>eq(calculateMWR([{date:'2025-01-01',amount:-100}],110,'2026-01-01'),.1));
@@ -59,4 +61,53 @@ test('KKP NAV endpoint returns official prices throughout the holding window', (
   assert.equal(kkpResponse.prices['2025-09-18'], 11.2669);
   const inWindow = Object.keys(kkpResponse.prices).filter(date => date >= '2025-05-02' && date <= '2025-09-18');
   assert.equal(inWindow.length, 88);
+});
+
+test('performance carries a quote over a weekend but rejects long missing history', () => {
+  const data = calculateDailyPortfolio([
+    { date: '2025-01-03', type: 'BUY', symbol: 'TEST', shares: 1, amount: 100 },
+  ], { '2025-01-03': { TEST: 100 }, '2025-01-15': { TEST: 110 } }, [], null, { maxPriceAgeDays: 7 });
+  assert.equal(data.history.find(point => point.date === '2025-01-05').totalValue, 100);
+  assert.equal(data.history.find(point => point.date === '2025-01-11').hasUnpricedHoldings, true);
+  assert.equal(periodReturn(data.history, data.cashFlows, '2025-01-03', '2025-01-15', 'TWR'), null);
+});
+
+test('transaction FX provenance distinguishes market history, actual THB cost and current fallback', () => {
+  const sale = { id: 'fx-test', date: '2025-01-02', side: 'ขาย', currency: 'USD', units: 1, confirmedNet: 10, netThb: null, symbol: 'TEST' };
+  assert.equal(toPortfolioTransaction(sale, 34, 34).fxSource, 'historical');
+  assert.equal(toPortfolioTransaction(sale, 34, null).fxSource, 'current');
+  assert.equal(toPortfolioTransaction({ ...sale, fx: 35 }, 34, null).fxSource, null);
+  assert.equal(toPortfolioTransaction({ ...sale, side: 'ซื้อ', netThb: 337 }, 34, null).fxSource, null);
+});
+
+test('missing historical transaction FX blocks affected portfolio and cash-flow benchmark periods', () => {
+  const data = calculateDailyPortfolio(tx, prices, ['BENCH']);
+  const checked = (end, method, symbol) => periodReturn(data.history, data.cashFlows, '2025-01-01', end, method, symbol, false,
+    { missingTransactionFxDate: '2025-02-01' });
+  eq(checked('2025-01-31', 'TWR'), 0.1);
+  assert.equal(checked('2025-03-31', 'TWR'), null);
+  assert.equal(checked('2025-03-31', 'MWR', 'BENCH'), null);
+  eq(checked('2025-03-31', 'TWR', 'BENCH'), 0.25);
+});
+
+test('USD price-only compares the portfolio with the calendar-year raw close on the same basis', () => {
+  const priceSeries = (opening, closing) => {
+    const prices = {};
+    for (let day = 0; day <= 365; day += 1) {
+      const date = new Date(Date.UTC(2025, 11, 31) + day * 86400000).toISOString().slice(0, 10);
+      prices[date] = day === 365 ? closing : opening;
+    }
+    return prices;
+  };
+  const data = calculateUsdPricePerformance([
+    { date: '2025-12-31', type: 'BUY', symbol: 'TEST', shares: 1, amount: 3300 },
+    { date: '2026-04-01', type: 'DIVIDEND', symbol: 'TEST', amount: 330 },
+  ], {
+    TEST: { currency: 'USD', prices: priceSeries(100, 110) },
+    SPY: { currency: 'USD', prices: priceSeries(681.95, 723.41), adjustedPrices: priceSeries(670, 723.41) },
+  }, ['SPY'], {}, () => 33);
+  const annual = symbol => periodReturn(data.history, data.cashFlows, '2026-01-01', '2026-12-31', 'TWR', symbol);
+  eq(annual(), 0.1);
+  assert.equal((annual('SPY') * 100).toFixed(2), '6.08');
+  assert.equal(data.currentDividends, 0);
 });
