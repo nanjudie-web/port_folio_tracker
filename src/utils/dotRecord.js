@@ -3,7 +3,7 @@ const DOT_GID = '1673455004';
 export const DOT_URL = `https://docs.google.com/spreadsheets/d/${DOT_ID}/edit?gid=${DOT_GID}#gid=${DOT_GID}`;
 const tradeTypes = { ซื้อ: 'BUY', ขาย: 'SELL', ปันผล: 'DIVIDEND', เงินปันผล: 'DIVIDEND', dividend: 'DIVIDEND' };
 
-export function toPortfolioTransaction(trade, thbRate) {
+export function toPortfolioTransaction(trade, thbRate, historicalRate = thbRate) {
   const type = tradeTypes[trade.side?.trim().toLowerCase()];
   if (!type || !trade.date || (type !== 'DIVIDEND' && trade.units <= 0) || !['USD', 'THB'].includes(trade.currency)) return null;
   const rate = trade.fx > 0 ? trade.fx : thbRate;
@@ -18,9 +18,11 @@ export function toPortfolioTransaction(trade, thbRate) {
     ? `${trade.symbol}.BK` : trade.symbol;
   const amountUsd = trade.currency === 'USD' && Number.isFinite(trade.confirmedNet)
     ? Math.abs(trade.confirmedNet) : null;
+  const needsFx = trade.currency === 'USD' && !(type === 'BUY' && trade.netThb !== null);
+  const fxSource = needsFx && !(trade.fx > 0) ? (historicalRate > 0 ? 'historical' : 'current') : null;
   return {
     id: trade.id, date: trade.date, type, symbol, shares: type === 'DIVIDEND' ? 0 : trade.units,
-    amount, amountUsd, assetClass: trade.assetClass, currency: trade.currency,
+    amount, amountUsd, assetClass: trade.assetClass, currency: trade.currency, fxSource,
     fee: Number.isFinite(trade.fee) ? Math.abs(trade.fee) * moneyScale : null,
     withholdingTax: Number.isFinite(trade.withholdingTax) ? Math.abs(trade.withholdingTax) * moneyScale : null,
   };

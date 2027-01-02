@@ -1,6 +1,7 @@
 import { calculateMWR } from './calculations.js';
 
-export function periodReturn(history, cashFlows, start, end, method, symbol, annualized = false) {
+export function periodReturn(history, cashFlows, start, end, method, symbol, annualized = false, { missingTransactionFxDate } = {}) {
+  if (missingTransactionFxDate && missingTransactionFxDate <= end && (!symbol || method !== 'TWR')) return null;
   const last = history.findLast(point => point.date <= end);
   const opening = history.findLast(point => point.date < start);
   if (!last || last.date < start) return null;

@@ -122,7 +122,7 @@ export function calculateMWR(cashFlows, finalValue, finalDateStr, { annualized =
 /**
  * Computes daily portfolio states and returns time series for charts
  */
-export function calculateDailyPortfolio(transactions, historicalPrices, benchmarkSymbols = ['SPY', 'QQQ', 'BTC'], benchmarkPrices = null) {
+export function calculateDailyPortfolio(transactions, historicalPrices, benchmarkSymbols = ['SPY', 'QQQ', 'BTC'], benchmarkPrices = null, { maxPriceAgeDays = Infinity } = {}) {
   const sortedTransactions = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
   
   // Get date range from first transaction or 2024-01-01 to the latest price date
@@ -158,8 +158,19 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
   // and holidays are valued at the prior close instead of at zero.
   const lastKnownPrices = {};
   const lastKnownBenchmarkPrices = {};
-  for (const date of priceDates.filter(date => date < startDate)) Object.assign(lastKnownPrices, historicalPrices[date]);
-  for (const date of Object.keys(benchmarkPrices ?? {}).sort().filter(date => date < startDate)) Object.assign(lastKnownBenchmarkPrices, benchmarkPrices[date]);
+  const priceDatesBySymbol = {};
+  const benchmarkDatesBySymbol = {};
+  function updateQuotes(target, datesBySymbol, observations, date) {
+    for (const [symbol, price] of Object.entries(observations ?? {})) {
+      if (!(price > 0)) continue;
+      target[symbol] = price;
+      datesBySymbol[symbol] = Date.parse(date);
+    }
+  }
+  for (const date of priceDates.filter(date => date < startDate)) updateQuotes(lastKnownPrices, priceDatesBySymbol, historicalPrices[date], date);
+  for (const date of Object.keys(benchmarkPrices ?? {}).sort().filter(date => date < startDate)) {
+    updateQuotes(lastKnownBenchmarkPrices, benchmarkDatesBySymbol, benchmarkPrices[date], date);
+  }
   
   // Benchmark simulation states
   const benchmarkHoldings = Object.fromEntries(
@@ -168,10 +179,14 @@ export function calculateDailyPortfolio(transactions, historicalPrices, benchmar
 
   // Loop through each day
   for (const date of dates) {
-    Object.assign(lastKnownPrices, historicalPrices[date] || {});
-    const prices = lastKnownPrices;
-    Object.assign(lastKnownBenchmarkPrices, benchmarkPrices?.[date] || {});
-    const benchPrices = benchmarkPrices ? lastKnownBenchmarkPrices : prices;
+    updateQuotes(lastKnownPrices, priceDatesBySymbol, historicalPrices[date], date);
+    updateQuotes(lastKnownBenchmarkPrices, benchmarkDatesBySymbol, benchmarkPrices?.[date], date);
+    const oldest = Date.parse(date) - maxPriceAgeDays * 86400000;
+    const currentQuotes = (quotes, datesBySymbol) => Object.fromEntries(
+      Object.entries(quotes).filter(([symbol]) => datesBySymbol[symbol] >= oldest),
+    );
+    const prices = currentQuotes(lastKnownPrices, priceDatesBySymbol);
+    const benchPrices = benchmarkPrices ? currentQuotes(lastKnownBenchmarkPrices, benchmarkDatesBySymbol) : prices;
     const dailyTx = sortedTransactions.filter(t => t.date === date);
     let netCashFlowThisDay = 0; // tracking external cash flows
     

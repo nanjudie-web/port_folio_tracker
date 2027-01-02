@@ -63,11 +63,9 @@ export async function fetchYahooFinanceData(symbol) {
       const price = closes[i];
       if (Number.isFinite(adjustedCloses[i]) && adjustedCloses[i] > 0) adjustedPrices[dateStr] = adjustedCloses[i];
 
-      if (price !== null && price !== undefined && !isNaN(price)) {
+      if (Number.isFinite(price) && price > 0) {
         prices[dateStr] = parseFloat(price.toFixed(4));
         lastValidPrice = price;
-      } else if (lastValidPrice > 0) {
-        prices[dateStr] = parseFloat(lastValidPrice.toFixed(4));
       }
     }
 
