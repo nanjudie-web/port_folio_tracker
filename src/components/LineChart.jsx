@@ -6,7 +6,8 @@ export default function LineChart({
   colors = {}, 
   labels = {}, 
   type = 'currency',
-  currency = 'USD'
+  currency = 'USD',
+  label,
 }) {
   const containerRef = useRef(null);
   const [hoverIndex, setHoverIndex] = useState(null);
@@ -142,7 +143,7 @@ export default function LineChart({
 
   return (
     <div ref={containerRef} style={{ width: '100%', position: 'relative' }}>
-      <svg width={width} height={height} style={{ overflow: 'visible' }}>
+      <svg width={width} height={height} role={label ? 'img' : undefined} aria-label={label} style={{ overflow: 'visible' }}>
         <defs>
           <linearGradient id="chart-glow" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--color-primary)" stopOpacity="0.25" />
@@ -263,6 +264,7 @@ export default function LineChart({
           fill="transparent" 
           onMouseMove={handleMouseMove} 
           onMouseLeave={handleMouseLeave}
+          onClick={handleMouseMove}
           style={{ cursor: 'crosshair' }}
         />
       </svg>

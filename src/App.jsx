@@ -26,6 +26,7 @@ import PortfolioPlanner from './components/PortfolioPlanner';
 import { ASSET_SHEET_URL, assetPortfolios, assetQuoteSymbols, fetchAssetPortfolios, goldSpotComparison, toAssetTransaction } from './utils/assetPortfolios';
 import ManualNav from './components/ManualNav';
 import { applyManualNav, NAV_KEY } from './utils/manualNav';
+import { calculateUsdPricePerformance, tlworldSubscriptionAtCost } from './utils/usdPricePerformance';
 import { fetchFundNav, getFundNavSource } from './utils/wealthxNav';
 import { cacheQuote, readCachedQuote } from './utils/marketQuoteCache';
 import { periodReturn } from './utils/periodReturns';
@@ -147,11 +148,17 @@ export default function App() {
 
   const fxByDate = useMemo(() => {
     const points = Object.entries(customAssets['THB=X']?.prices ?? {}).filter(([, rate]) => rate > 0).sort(([a], [b]) => a.localeCompare(b));
-    return date => points.findLast(([day]) => day <= date)?.[1];
+    return (date, maxAgeDays = Infinity) => {
+      const point = points.findLast(([day]) => day <= date);
+      return point && Date.parse(date) - Date.parse(point[0]) <= maxAgeDays * 86400000 ? point[1] : undefined;
+    };
   }, [customAssets]);
   const allDotTransactions = useMemo(() => (snapshot?.trades ?? [])
     .filter(trade => assetInCategory(trade.assetClass, 'ทั้งหมด'))
-    .map(trade => toPortfolioTransaction(trade, fxByDate(trade.date) ?? thbRate))
+    .map(trade => {
+      const historicalRate = fxByDate(trade.date, 7);
+      return toPortfolioTransaction(trade, historicalRate ?? thbRate, historicalRate ?? null);
+    })
     .filter(Boolean), [snapshot, thbRate, fxByDate]);
   const assetTransactions = useMemo(() => Object.fromEntries(assetKeys.map(asset => [
     asset, (assetSnapshot?.[asset].trades ?? []).map(trade => toAssetTransaction(asset, trade, fxByDate)).filter(Boolean),
@@ -211,6 +218,10 @@ export default function App() {
   }, [requiredQuoteSymbols, customAssets]);
 
   // Merge market and cached price series before applying manually entered NAVs.
+  const showPerformance = activeTab === 'benchmark';
+  const tlworldSubscription = useMemo(() => showPerformance
+    ? tlworldSubscriptionAtCost(transactions, customAssets['TLWORLD-X']?.prices)
+    : null, [showPerformance, transactions, customAssets]);
   const mergedPrices = useMemo(() => {
     const merged = {};
 
@@ -223,7 +234,7 @@ export default function App() {
       Object.entries(assetData.prices).forEach(([date, price]) => {
         const isLatestGoldSpot = symbol === assetPortfolios.gold.symbol && date === today;
         const rate = assetData.currency === 'THB' ? 1 :
-          (isLatestGoldSpot ? liveThbRate : null) ?? fxByDate(date) ?? (isAssetQuote ? null : thbRate);
+          (isLatestGoldSpot && !showPerformance ? liveThbRate : null) ?? fxByDate(date, showPerformance ? 7 : Infinity) ?? (isAssetQuote || showPerformance ? null : thbRate);
         if (rate === null) return;
         if (!merged[date]) {
           merged[date] = {};
@@ -233,6 +244,11 @@ export default function App() {
     });
 
     applyManualNav(merged, manualNav, fundSymbols);
+    if (tlworldSubscription) {
+      const { date, costPerUnit } = tlworldSubscription;
+      (merged[date] ??= {})['TLWORLD-X'] ??= costPerUnit;
+    }
+    if (showPerformance) return merged;
     // Clean up missing dates (forward-fill) to ensure mathematical calculation integrity
     const allDates = Object.keys(merged).sort();
     const lastKnownPrices = {};
@@ -253,7 +269,7 @@ export default function App() {
     });
 
     return merged;
-  }, [customAssets, thbRate, liveThbRate, today, fxByDate, manualNav, fundSymbols, uniqueSymbols, benchmarksList]);
+  }, [customAssets, thbRate, liveThbRate, today, fxByDate, manualNav, fundSymbols, uniqueSymbols, benchmarksList, showPerformance, tlworldSubscription]);
 
   // Benchmarks model dividend reinvestment with adjusted close; never use adjusted
   // close for actual holdings, whose dividends belong in the transaction ledger.
@@ -263,7 +279,7 @@ export default function App() {
       const quote = customAssets[symbol];
       if (!quote || quote.failed || !['USD', 'THB'].includes(quote.currency)) continue;
       for (const [date, price] of Object.entries(quote.adjustedPrices ?? {})) {
-        const rate = quote.currency === 'THB' ? 1 : fxByDate(date);
+        const rate = quote.currency === 'THB' ? 1 : fxByDate(date, 7);
         if (price > 0 && rate > 0) (merged[date] ??= {})[symbol] = price * rate;
       }
     }
@@ -272,8 +288,12 @@ export default function App() {
 
   // 6. Calculate Portfolio snapshot on merged prices
   const portfolioData = useMemo(() => {
-    return calculateDailyPortfolio(transactions, mergedPrices, benchmarksList.map(b => b.symbol), mergedBenchmarkPrices);
-  }, [transactions, mergedPrices, benchmarksList, mergedBenchmarkPrices]);
+    return calculateDailyPortfolio(transactions, mergedPrices, benchmarksList.map(b => b.symbol), mergedBenchmarkPrices,
+      showPerformance ? { maxPriceAgeDays: 7 } : undefined);
+  }, [transactions, mergedPrices, benchmarksList, mergedBenchmarkPrices, showPerformance]);
+  const usdPriceData = useMemo(() => showPerformance
+    ? calculateUsdPricePerformance(transactions, customAssets, benchmarksList.map(b => b.symbol), mergedPrices, fxByDate)
+    : null, [showPerformance, transactions, customAssets, benchmarksList, mergedPrices, fxByDate]);
   const assetsInView = selectedAsset ? [selectedAsset] : showAssets ? assetKeys : [];
   const assetsWithMissingAmounts = assetsInView.filter(asset =>
     (assetSnapshot?.[asset].trades.length ?? 0) > assetTransactions[asset].length);
@@ -566,6 +586,12 @@ export default function App() {
           <Performance
             masked={masked}
             portfolioData={portfolioData}
+            usdPriceData={usdPriceData}
+            scope={category}
+            tlworldSubscription={tlworldSubscription}
+            isLoading={isSyncing || (showAssets && assetSheetBusy) || requiredQuoteSymbols.some(symbol => !customAssets[symbol])}
+            sourceErrors={[sheetSyncError, showAssets && assetSheetError].filter(Boolean)}
+            transactions={transactions}
             costSummary={costSummary}
             benchmarksList={benchmarksList}
             onAddBenchmark={handleAddBenchmark}

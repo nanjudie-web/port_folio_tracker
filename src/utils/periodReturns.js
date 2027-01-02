@@ -1,6 +1,25 @@
 import { calculateMWR } from './calculations.js';
 
-export function periodReturn(history, cashFlows, start, end, method, symbol, annualized = false) {
+export function cumulativeReturnSeries(history, cashFlows, start, end, method, symbol, options) {
+  const opening = history.findLast(point => point.date < start);
+  const dates = history.filter(point => point.date >= start && point.date <= end);
+  if (!dates.length) return [];
+
+  const interval = Math.max(1, Math.ceil(dates.length / 150));
+  const series = dates.filter((_, index) => index % interval === 0 || index === dates.length - 1).map(point => ({
+    date: point.date,
+    portfolio: periodReturn(history, cashFlows, start, point.date, method, undefined, false, options),
+    benchmark: periodReturn(history, cashFlows, start, point.date, method, symbol, false, options),
+  }));
+  const base = opening ? { date: opening.date } : series[0];
+  for (const key of ['portfolio', 'benchmark']) {
+    base[key] = series.some(point => Number.isFinite(point[key])) ? 0 : null;
+  }
+  return opening ? [base, ...series] : series;
+}
+
+export function periodReturn(history, cashFlows, start, end, method, symbol, annualized = false, { missingTransactionFxDate } = {}) {
+  if (missingTransactionFxDate && missingTransactionFxDate <= end && (!symbol || method !== 'TWR')) return null;
   const last = history.findLast(point => point.date <= end);
   const opening = history.findLast(point => point.date < start);
   if (!last || last.date < start) return null;
