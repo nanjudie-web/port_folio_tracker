@@ -316,6 +316,12 @@ export default function App() {
     }));
   }, [activeTab, category, transactionsByGroup]);
   const portfolioTotals = summarizeHoldings(Object.values(holdingsByGroup).flat());
+  const fxRowsByGroup = useMemo(() => activeTab === 'dashboard' ? Object.fromEntries(
+    Object.entries(holdingsByGroup).map(([id, holdings]) => [id, calculateFxBreakdown(
+      transactionsByGroup[id], holdings.filter(holding => holding.sharesOwned > 0), customAssets, latestValuationDate,
+    )]),
+  ) : {}, [activeTab, holdingsByGroup, transactionsByGroup, customAssets, latestValuationDate]);
+  const totalFxReturns = summarizeFxReturns(Object.values(fxRowsByGroup).flat());
   const activeGroup = Object.keys(portfolioGroups).find(id => portfolioGroups[id].label === category);
   const fullDashboardCash = useMemo(() => activeTab === 'dashboard' && activeGroup
     ? calculateDailyPortfolio(allTransactions, {}, []).currentCash : null, [activeTab, activeGroup, allTransactions]);
@@ -335,11 +341,7 @@ export default function App() {
       label: portfolioGroups[id].label,
       available: isAlternative ? Boolean(assetSnapshot) : Boolean(snapshot),
       incomplete,
-      ...(id === 'stocks' && (category === 'ทั้งหมด' || activeGroup === id) && activeTab === 'dashboard' ? {
-        heldReturn: summarizeFxReturns(calculateFxBreakdown(
-          transactionsByGroup[id], holdings.filter(holding => holding.sharesOwned > 0), customAssets, latestValuationDate,
-        )).returnWithFx,
-      } : {}),
+      fxReturns: summarizeFxReturns(fxRowsByGroup[id] ?? []),
       ...(id === 'gold' ? {
         ...goldSpotComparison(assetSnapshot?.gold.trades ?? [], goldQuote?.latestPrice || null),
         spotSource: goldQuote?.spotSource,
@@ -568,7 +570,7 @@ export default function App() {
             ) : undefined}
             portfolioSummary={category === 'ทั้งหมด' && (
               <PortfolioReturnSummary totals={portfolioTotals} portfolio={portfolioData} masked={masked}
-                valuations={groupValuations} currency={currency} thbRate={thbRate}
+                valuations={groupValuations} currency={currency} thbRate={thbRate} fxReturns={totalFxReturns}
                 onSelectAsset={id => setCategory(portfolioGroups[id].label)}
                 hasMissingTrades={missingBuyAmounts > 0} />
             )}

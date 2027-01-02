@@ -906,6 +906,12 @@ body { background: var(--bg-main); }
 .scorecard-ledger > div { min-width: 0; }
 .scorecard-ledger dt { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
 .scorecard-ledger dd { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.scorecard-currency { display: grid; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-color); }
+.scorecard-currency > strong { font-size: 12px; }
+.scorecard-currency dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr)); gap: 8px 12px; }
+.scorecard-currency dt { color: var(--text-secondary); font-size: 11px; }
+.scorecard-currency dd { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.scorecard-currency small { font-size: 11px; }
 .scorecard-cumulative { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 8px 10px; border-radius: 6px; background: var(--bg-input); }
 .scorecard-cumulative dd { font-size: 17px; }
 .portfolio-total-card .scorecard-ledger { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
