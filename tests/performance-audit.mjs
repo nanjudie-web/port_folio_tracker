@@ -3,7 +3,7 @@ import {calculateDailyPortfolio, calculateMWR} from '../src/utils/calculations.j
 import {periodReturn} from '../src/utils/periodReturns.js';
 import fundNav from '../api/fund-nav.js';
 import { toPortfolioTransaction } from '../src/utils/dotRecord.js';
-import { calculateUsdPricePerformance } from '../src/utils/usdPricePerformance.js';
+import { calculateUsdPricePerformance, tlworldSubscriptionAtCost } from '../src/utils/usdPricePerformance.js';
 const eq=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
 const test=(n,f)=>{try{f();console.log('PASS',n)}catch(e){console.log('FAIL',n,e.message);process.exitCode=1}};
 test('one-year MWR, no flows',()=>eq(calculateMWR([{date:'2025-01-01',amount:-100}],110,'2026-01-01'),.1));
@@ -110,4 +110,12 @@ test('USD price-only compares the portfolio with the calendar-year raw close on 
   eq(annual(), 0.1);
   assert.equal((annual('SPY') * 100).toFixed(2), '6.08');
   assert.equal(data.currentDividends, 0);
+});
+
+test('confirmed IPO day is valued at recorded cost until an official fund NAV exists', () => {
+  const trade = { date: '2026-02-18', type: 'BUY', symbol: 'TLWORLD-X', currency: 'THB', shares: 100, amount: 1000 };
+  const navs = { '2026-02-19': 9.9999 };
+  assert.deepEqual(tlworldSubscriptionAtCost([trade], navs), { date: trade.date, costPerUnit: 10 });
+  assert.equal(tlworldSubscriptionAtCost([trade], {}), null);
+  assert.equal(tlworldSubscriptionAtCost([trade], { ...navs, [trade.date]: 10.05 }), null);
 });
