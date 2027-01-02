@@ -587,6 +587,7 @@ export default function App() {
             masked={masked}
             portfolioData={portfolioData}
             usdPriceData={usdPriceData}
+            scope={category}
             tlworldSubscription={tlworldSubscription}
             isLoading={isSyncing || (showAssets && assetSheetBusy) || requiredQuoteSymbols.some(symbol => !customAssets[symbol])}
             sourceErrors={[sheetSyncError, showAssets && assetSheetError].filter(Boolean)}
