@@ -899,6 +899,24 @@ body { background: var(--bg-main); }
 .portfolio-total-metrics dd, .portfolio-cost dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .portfolio-total-metrics dd { font-size: 20px; }
 .portfolio-total-metrics dd span { font-size: 13px; }
+.portfolio-total-metrics .asset-return-rate { font-size: clamp(24px, 2.6vw, 32px); }
+.scorecard-details { min-width: 0; border-top: 1px solid var(--border-color); padding-top: 10px; }
+.scorecard-details summary { color: var(--text-secondary); cursor: pointer; font-size: 12px; font-weight: 600; }
+.scorecard-ledger { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; margin-top: 10px; }
+.scorecard-ledger > div { min-width: 0; }
+.scorecard-ledger dt { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
+.scorecard-ledger dd { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.scorecard-cumulative { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 8px 10px; border-radius: 6px; background: var(--bg-input); }
+.scorecard-cumulative dd { font-size: 17px; }
+.portfolio-total-card .scorecard-ledger { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
+.portfolio-total-card .scorecard-cumulative { grid-column: auto; display: block; padding: 0; background: transparent; }
+.asset-scorecard .asset-balance-bottom, .asset-scorecard .asset-return-metrics { margin-top: 0; }
+.asset-scorecard .asset-return-kpi { min-height: 77px; }
+@media (max-width: 520px) {
+  .portfolio-total-card .scorecard-ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .portfolio-total-card .scorecard-cumulative { grid-column: 1 / -1; display: flex; padding: 8px 10px; background: var(--bg-input); }
+  .asset-scorecard .asset-return-kpi { min-height: 0; }
+}
 .portfolio-cost { margin-block: 12px; padding: 12px; background: var(--bg-input); border-radius: 6px; }
 .allocation-summary > .portfolio-cost { grid-column: 1 / -1; margin-block: 0; }
 .portfolio-cost dd { font-size: 17px; }
