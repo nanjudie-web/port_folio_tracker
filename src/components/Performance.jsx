@@ -30,12 +30,12 @@ function ReturnCell({ value, heatmap = false, difference = false }) {
 }
 
 export default function Performance({ portfolioData, usdPriceData, benchmarksList, onAddBenchmark, masked, costSummary,
-  isLoading = false, sourceErrors = [], transactions = [], tlworldSubscription, scope = 'ทั้งหมด' }) {
+  isLoading = false, sourceErrors = [], transactions = [], tlworldSubscription, scope = 'ทั้งหมด', today }) {
   const [method, setMethod] = useState('TWR');
   const [basis, setBasis] = useState('price-usd');
   const [frequency, setFrequency] = useState('Annually');
   const [benchmark, setBenchmark] = useState('SPY');
-  const [lineRange, setLineRange] = useState('last-year');
+  const [lineRange, setLineRange] = useState('');
   const [ticker, setTicker] = useState('');
   const [status, setStatus] = useState('');
   const usdPriceOnly = basis === 'price-usd' && Boolean(usdPriceData);
@@ -64,13 +64,16 @@ export default function Performance({ portfolioData, usdPriceData, benchmarksLis
     ...windows.slice(3).map(([label, months]) => [label, nextDay(shiftMonths(end, months))]),
     ['All', first], ['Annualized', first],
   ] : [];
-  const previousYear = end ? Number(end.slice(0, 4)) - 1 : null;
-  const hasPreviousYear = Boolean(first && previousYear && first <= `${previousYear}-12-31`);
+  const calendarYears = [...new Set(history.map(point => point.date.slice(0, 4)))].reverse();
+  const currentYear = (today ?? end)?.slice(0, 4);
+  const defaultLineYear = calendarYears.find(year => year < currentYear) ?? calendarYears[0] ?? 'All';
   const hasOneYear = Boolean(first && end && ranges.find(([label]) => label === '1Y')?.[1] >= first);
-  const selectedLineRange = (lineRange === 'last-year' && !hasPreviousYear) || (lineRange === '1Y' && !hasOneYear) ? 'All' : lineRange;
-  const lineStart = selectedLineRange === 'last-year' ? [first, `${previousYear}-01-01`].sort().at(-1)
+  const allowedRange = calendarYears.includes(lineRange) || lineRange === 'All' || lineRange === 'YTD' || (lineRange === '1Y' && hasOneYear);
+  const selectedLineRange = allowedRange ? lineRange : defaultLineYear;
+  const isCalendarYear = calendarYears.includes(selectedLineRange);
+  const lineStart = isCalendarYear ? [first, `${selectedLineRange}-01-01`].sort().at(-1)
     : ranges.find(([label]) => label === selectedLineRange)?.[1];
-  const lineEnd = selectedLineRange === 'last-year' ? `${previousYear}-12-31` : end;
+  const lineEnd = isCalendarYear && `${selectedLineRange}-12-31` < end ? `${selectedLineRange}-12-31` : end;
   const lineData = useMemo(() => !isLoading && !sourceErrors.length && lineStart && lineEnd
     ? cumulativeReturnSeries(history, cashFlows, lineStart, lineEnd, returnMethod, benchmark, { missingTransactionFxDate })
     : [], [isLoading, sourceErrors.length, history, cashFlows, lineStart, lineEnd, returnMethod, benchmark, missingTransactionFxDate]);
@@ -177,7 +180,7 @@ export default function Performance({ portfolioData, usdPriceData, benchmarksLis
       <h3>ผลตอบแทนสะสม</h3>
       <div className="gmail-import-controls">
         <select className="select-field" aria-label="ช่วงกราฟผลตอบแทนสะสม" value={selectedLineRange} onChange={event => setLineRange(event.target.value)}>
-          {hasPreviousYear && <option value="last-year">ปี {previousYear}</option>}
+          {calendarYears.map(year => <option key={year} value={year}>ปี {year}</option>)}
           <option value="YTD">YTD</option>
           <option value="1Y" disabled={!hasOneYear}>1Y</option>
           <option value="All">ทั้งหมด</option>
