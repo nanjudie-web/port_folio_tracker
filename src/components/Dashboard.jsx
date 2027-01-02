@@ -1,7 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
 import { 
-  TrendingUp, 
-  TrendingDown, 
   Award, 
   RefreshCw, 
   Database, 
@@ -19,7 +17,7 @@ import PortfolioOverview from './PortfolioOverview';
 import DashboardInsights from './DashboardInsights';
 import { useDividendEstimates } from '../utils/useDividendEstimates';
 import StockValuation, { StockMarketPrice } from './StockValuation';
-import { calculateFxBreakdown, heldReturnLabels, heldUsdScope, summarizeFxReturns } from '../utils/fxBreakdown';
+import { calculateFxBreakdown } from '../utils/fxBreakdown';
 import { calculateHoldingsPerformance } from '../utils/calculations';
 import { periodReturn } from '../utils/periodReturns';
 import { assetPortfolios, assetQuoteSymbols } from '../utils/assetPortfolios';
@@ -146,9 +144,7 @@ export default function Dashboard({
 
   const totalGain = currentValue - currentInvested;
   
-  const totalGainPct = currentInvested > 0 ? totalGain / currentInvested : null;
     
-  const isGainPositive = totalGain >= 0;
 
 
 
@@ -213,26 +209,6 @@ export default function Dashboard({
   const valuationIncomplete = fixedSheet && Boolean(latestSnap?.hasUnpricedHoldings);
   const yesterdaySnap = history.length > 1 ? history[history.length - 2] : null;
   
-  const { oneDGain, oneDGainPct, isOneDGainPositive } = useMemo(() => {
-    if (!latestSnap || !yesterdaySnap) {
-      return { oneDGain: 0, oneDGainPct: 0, isOneDGainPositive: true };
-    }
-    // Cash flow change today (deposits - withdrawals)
-    const todayNetCF = latestSnap.totalInvested - yesterdaySnap.totalInvested;
-    
-    // 1D Gain = Today Value - Net Cash Flow Today - Yesterday Value
-    const gainVal = latestSnap.totalValue - todayNetCF - yesterdaySnap.totalValue;
-    const denominator = yesterdaySnap.totalValue + (todayNetCF > 0 ? todayNetCF : 0);
-    const gainPct = denominator > 0 ? gainVal / denominator : 0;
-    
-    return {
-      oneDGain: gainVal,
-      oneDGainPct: gainPct,
-      isOneDGainPositive: gainVal >= 0
-    };
-  }, [latestSnap, yesterdaySnap]);
-
-  // 2. Calculate individual stock performance breakdown
   const currentPrices = useMemo(() => {
     const pricesObj = {};
     if (latestSnap) {
@@ -279,42 +255,9 @@ export default function Dashboard({
   const pricedHoldings = holdingsPerformance.filter(holding => holding.currentPrice > 0);
   const realizedGain = allHoldingsPerformance.reduce((total, holding) => total + holding.realizedGain + holding.dividends, 0);
   const pricedUnrealizedGain = pricedHoldings.reduce((total, holding) => total + holding.unrealizedGain, 0);
-  const hasValuation = pricedHoldings.length > 0 || currentCash > 0;
   const hasManualNav = pricedHoldings.some(holding => manualNav[holding.symbol]);
   const fxBreakdown = useMemo(() => calculateFxBreakdown(transactions, holdingsPerformance, marketQuotes ?? {}, latestSnap?.date),
     [transactions, holdingsPerformance, marketQuotes, latestSnap]);
-  const fxReturns = useMemo(() => summarizeFxReturns(fxBreakdown), [fxBreakdown]);
-
-  // Calculate portfolio-level Unrealized Gain / Loss
-  const { portfolioUnrealizedGain, portfolioUnrealizedGainPct, isUnrealizedGainPositive } = useMemo(() => {
-    const priced = holdingsPerformance.filter(holding => holding.currentPrice > 0);
-    const unrealized = priced.reduce((sum, h) => sum + h.unrealizedGain, 0);
-    const costBasis = priced.reduce((sum, h) => sum + h.costBasis, 0);
-    const missingAllPrices = holdingsPerformance.length > 0 && priced.length === 0;
-    return {
-      portfolioUnrealizedGain: missingAllPrices ? null : unrealized,
-      portfolioUnrealizedGainPct: costBasis > 0 ? unrealized / costBasis : null,
-      isUnrealizedGainPositive: unrealized >= 0
-    };
-  }, [holdingsPerformance]);
-
-  const isBtcCategory = category === assetPortfolios.btc.label;
-  const [priceOnlyLabel, withFxLabel] = isStockOrFund ? heldReturnLabels(category) : [
-    category === assetPortfolios.gold.label
-      ? 'กำไร/ขาดทุนจากราคาทองอย่างเดียว · ไม่รวมค่าเงิน (USD)'
-      : isBtcCategory ? 'กำไร/ขาดทุนจากราคา BTC อย่างเดียว · ไม่รวมค่าเงิน (USD)'
-        : 'กำไร/ขาดทุนจากราคาอย่างเดียว · ไม่รวมค่าเงิน (USD)',
-    category === assetPortfolios.gold.label
-      ? 'กำไร/ขาดทุนจากทองรวมค่าเงินแล้ว (THB)'
-      : isBtcCategory ? 'กำไร/ขาดทุน BTC ที่ยังถือ (THB)'
-        : 'กำไร/ขาดทุนรวมค่าเงินแล้ว (THB)',
-  ];
-  const fxCards = [
-    [priceOnlyLabel, fxReturns.priceReturn, isBtcCategory ? 'ต้นทุนในชีทบันทึกเป็นเงินบาท' : heldUsdScope],
-    [withFxLabel, isBtcCategory && !valuationIncomplete ? portfolioUnrealizedGainPct : fxReturns.returnWithFx,
-      isBtcCategory ? 'เทียบต้นทุน BTC ที่ยังถือในเงินบาท' : heldUsdScope],
-  ];
-
   // Handle clickable column header sorting
   const handleSort = (col) => {
     if (sortCol === col) {
@@ -517,84 +460,6 @@ export default function Dashboard({
       </div>
 
       {portfolioSummary}
-      <div className="metrics-grid dashboard-summary-metrics">
-      {!portfolioSummary && !valuationIncomplete && <>
-        {/* Net Portfolio Value */}
-        <div className="glass-card metric-card primary">
-          <span className="metric-label">Net Value</span>
-          <span className="metric-value">{formatCur(currentValue)}</span>
-          <div style={{ display: 'flex', gap: '10px', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-            <span>Cash: {formatCur(currentCash)}</span>
-          </div>
-        </div>
-
-      </>}
-        {fixedSheet && fxCards.map(([label, rate, scope]) => <article className="glass-card metric-card" key={label}>
-          <span className="metric-label">{label}</span>
-          <strong className={`metric-value ${rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : ''}`}>{formatPct(rate)}</strong>
-          <small className="asset-return-note">{rate === null && !isBtcCategory ? 'ข้อมูลราคาและต้นทุน USD ยังไม่ครบ · ' : ''}{scope}</small>
-        </article>)}
-      {!portfolioSummary && !valuationIncomplete && <>
-        {/* 1D Gain / Loss */}
-        <div className={`glass-card metric-card ${isOneDGainPositive ? 'success' : 'loss'}`}>
-          <span className="metric-label">1D Gain / Loss</span>
-          <span className="metric-value" style={{ color: isOneDGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {hasManualNav ? '—' : formatCur(oneDGain)}
-          </span>
-          {!hasManualNav && <div className="metric-change" style={{ marginTop: '2px' }}>
-            <span className={isOneDGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
-              {isOneDGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {formatPct(oneDGainPct)}
-            </span>
-          </div>}
-        </div>
-
-        {/* Unrealized Gain / Loss */}
-        <div className={`glass-card metric-card ${isUnrealizedGainPositive ? 'success' : 'loss'}`}>
-          <span className="metric-label">Unrealized Gain / Loss</span>
-          <span className="metric-value" style={{ color: isUnrealizedGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {portfolioUnrealizedGain === null ? '—' : formatCur(portfolioUnrealizedGain)}
-          </span>
-          <div className="metric-change" style={{ marginTop: '2px' }}>
-            <span className={isUnrealizedGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
-              {isUnrealizedGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {portfolioUnrealizedGainPct === null ? '—' : formatPct(portfolioUnrealizedGainPct)}
-            </span>
-          </div>
-        </div>
-
-        {/* Total Gain / Loss */}
-        {!(fixedSheet && isStockOrFund) && <div className={`glass-card metric-card ${isGainPositive ? 'success' : 'loss'}`}>
-          <span className="metric-label">ผลตอบแทนเทียบเงินลงทุนสุทธิ</span>
-          <span className="metric-value" style={{ color: isGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {formatPct(totalGainPct)}
-          </span>
-          <div className="metric-change" style={{ marginTop: '2px' }}>
-            <span className={isGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
-              {isGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {formatCur(totalGain)}
-            </span>
-          </div>
-        </div>}
-
-        {/* Time-Weighted Return */}
-        <div className="glass-card metric-card accent">
-          <span className="metric-label">TWR Return</span>
-          <span className="metric-value" style={{ color: twr >= 0 ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {formatPct(twr)}
-          </span>
-        </div>
-
-        {/* Money-Weighted Return */}
-        <div className="glass-card metric-card benchmark">
-          <span className="metric-label">MWR Return</span>
-          <span className="metric-value" style={{ color: mwr >= 0 ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {formatPct(mwr)}
-          </span>
-        </div>
-      </>}
-      </div>
-
       {assetSummary}
 
       {fixedSheet && <PortfolioOverview masked={masked} portfolio={portfolioData} formatMoney={formatCur} formatFunding={formatFunding} lastSynced={lastSynced}
@@ -606,26 +471,6 @@ export default function Dashboard({
       {portfolioSummary && <DashboardInsights transactions={transactions} holdings={allHoldingsPerformance}
         fxRows={fxBreakdown} quotes={marketQuotes} manualNav={manualNav} asOf={latestSnap?.date}
         formatMoney={formatCur} netGain={!valuationIncomplete ? totalGain : null} masked={masked} dividendEstimate={dividendEstimate} />}
-
-      {fixedSheet && !portfolioSummary && !isStockOrFund && <div className="allocation-summary portfolio-overview-metrics">
-        <div className="glass-card metric-card">
-          <span className="metric-label">{valuationIncomplete ? 'มูลค่ารวมที่ประเมินได้' : 'มูลค่าพอร์ตรวม'}</span>
-          <span className="metric-value">{hasValuation || !valuationIncomplete ? formatCur(currentValue) : '—'}</span>
-          <span>รวมเงินสด {formatCur(currentCash)}{valuationIncomplete && ` · ขาดราคา ${holdingsPerformance.length - pricedHoldings.length} สินทรัพย์`}</span>
-        </div>
-        <div className="glass-card metric-card">
-          <span className="metric-label">กำไร/ขาดทุนเทียบเงินลงทุนสุทธิ</span>
-          <span className={`metric-value ${isGainPositive ? 'change-up' : 'change-down'}`}>{valuationIncomplete ? '—' : formatCur(totalGain)}</span>
-        </div>
-        <div className="glass-card metric-card overview-fx-only">
-          <span className="metric-label" title="ผลจากอัตราแลกเปลี่ยนของหุ้นและ ETF สกุล USD ที่ยังถือ">ผลจากค่าเงินของที่ยังถือ</span>
-          <span className={`metric-value ${fxReturns.fxGain > 0 ? 'change-up' : fxReturns.fxGain < 0 ? 'change-down' : ''}`}>
-            {fxReturns.fxGain === null ? '—' : formatCur(fxReturns.fxGain)}
-          </span>
-          {fxReturns.fxReturn !== null && <span className="metric-change" title="เทียบกับต้นทุนบาทของสินทรัพย์ชุดเดียวกัน">{formatPct(fxReturns.fxReturn)}</span>}
-        </div>
-      </div>}
-
 
       {/* Google Sheets Sync Integration Manager */}
       <div className="glass-card" style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>

@@ -30,7 +30,7 @@ function ScorecardDetails({ holdings, currentInvested, money, complete }) {
       <div className="scorecard-cumulative">
         <dt>ผลตอบแทนสะสม</dt><dd className={returnColor(hasFullValuation ? totalGain : null)}>{money(hasFullValuation ? totalGain : null)}</dd>
       </div>
-      <div><dt>รับรู้แล้ว</dt><dd className={returnColor(complete ? realized : null)}>{money(complete ? realized : null)}</dd></div>
+      <div><dt title="รวมกำไรขาดทุนจากการขายและเงินปันผลที่บันทึกแล้ว">รับรู้แล้ว</dt><dd className={returnColor(complete ? realized : null)}>{money(complete ? realized : null)}</dd></div>
       <div><dt>ยังไม่รับรู้</dt><dd className={returnColor(hasFullValuation ? unrealized : null)}>{money(hasFullValuation ? unrealized : null)}</dd></div>
     </dl>
   </details>;
@@ -63,7 +63,6 @@ export function PortfolioReturnSummary({ totals, portfolio, masked, valuations, 
     </article>
     <AssetReturnCards valuations={valuations} masked={masked} allocationBase={totals.currentValue + currentCash}
       onSelectAsset={onSelectAsset} currency={currency} thbRate={thbRate} />
-    <p className="asset-return-note">ผลตอบแทนสะสมรวมกำไรขาดทุนที่รับรู้และยังไม่รับรู้ โดยยอดรับรู้รวมปันผลที่บันทึกแล้ว{portfolio.inferredDeposits > 0 && ' · เงินลงทุนสุทธิรวมเงินเข้าที่ประมาณจากธุรกรรม'}</p>
   </section>;
 }
 
@@ -87,33 +86,25 @@ export function AssetReturnCards({ valuations, masked, showGoldQuote = false, al
             ? value.currentValue + value.currentCash - value.currentInvested : null;
           const usesHeldReturn = Object.hasOwn(value, 'heldReturn');
           const rate = usesHeldReturn ? value.heldReturn : gain !== null && value.currentInvested > 0 ? gain / value.currentInvested : null;
-          return <article className={`glass-card metric-card asset-return-card${onSelectAsset ? ' asset-scorecard' : ''}`} key={asset}>
+          return <article className={`glass-card metric-card asset-return-card asset-scorecard${entries.length === 1 ? ' asset-scorecard-focus' : ''}`} key={asset}>
             <h2 className="metric-label">{onSelectAsset
               ? <button type="button" className="dashboard-detail-link" onClick={() => onSelectAsset(asset)}>{value.label} ›</button>
               : value.label}</h2>
-            <dl className="asset-balance asset-balance-bottom">
-              <dt>มูลค่าที่ถือ</dt>
-              <dd>{money(value.missingPrices && value.currentValue === 0 ? null : value.currentValue)}</dd>
-              {allocationBase !== null && <><dt>สัดส่วนพอร์ต</dt><dd className="asset-allocation-weight">{format(weight, allocationPct)}</dd></>}
-            </dl>
-            <div className="asset-return-metrics">
+            <div className="asset-scorecard-headline">
+              <dl className="asset-balance">
+                <div><dt>มูลค่าที่ถือ</dt><dd>{money(value.missingPrices && value.currentValue === 0 ? null : value.currentValue)}</dd></div>
+                <div><dt>สัดส่วนพอร์ต</dt><dd className="asset-allocation-weight">{format(weight, allocationPct)}</dd></div>
+              </dl>
               <div className="asset-return-kpi">
                 <span>{usesHeldReturn ? heldReturnLabels('หุ้น')[1] : 'กำไร/ขาดทุนเทียบเงินลงทุนสุทธิ'}</span>
                 <div className={`asset-return-figures ${returnColor(rate)}`}>
                   <strong className="asset-return-rate">{format(rate, pct)}</strong>
-                  {!usesHeldReturn && !onSelectAsset && <span>{money(gain)}</span>}
                 </div>
                 {usesHeldReturn && <small className="asset-return-note">{heldUsdScope}</small>}
               </div>
-              {asset === 'gold' && showGoldQuote && (
-                <div className="asset-return-kpi">
-                  <span>ผลตอบแทนจากราคาทอง (USD/oz)</span>
-                  <strong className={`asset-return-rate asset-return-rate-secondary ${returnColor(value.priceReturn)}`}>{format(value.priceReturn, pct)}</strong>
-                </div>
-              )}
             </div>
-            {onSelectAsset && <ScorecardDetails holdings={value} currentInvested={value.currentInvested} money={money}
-              complete={value.available && !value.incomplete} />}
+            <ScorecardDetails holdings={value} currentInvested={value.currentInvested} money={money}
+              complete={value.available && !value.incomplete} />
             {asset === 'gold' && showGoldQuote && (
               <dl className="asset-return-details">
                   <div>
@@ -124,6 +115,7 @@ export function AssetReturnCards({ valuations, masked, showGoldQuote = false, al
                     </dd>
                   </div>
                   <div><dt>ราคาซื้อเฉลี่ย</dt><dd>{show(value.averagePrice, usd)}/oz</dd></div>
+                  <div><dt>ผลตอบแทนจากราคาทอง (USD/oz)</dt><dd className={returnColor(value.priceReturn)}>{format(value.priceReturn, pct)}</dd></div>
               </dl>
             )}
             {value.missingPrices > 0 && <p className="asset-return-note">ขาดราคา {value.missingPrices} สินทรัพย์</p>}
