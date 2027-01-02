@@ -714,6 +714,13 @@ h1, h2, h3, h4, h5, h6 {
 .range-control button:hover { color: #fff; }
 .range-control button.active { background: #7752f6; color: #fff; }
 .ledger-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border-color); }
+.stock-group-toolbar, .stock-group-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.stock-group-toolbar { justify-content: space-between; margin-bottom: 8px; }
+.stock-group-buttons .btn { white-space: normal; overflow-wrap: anywhere; }
+.stock-group-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 8px 16px; padding: 10px 12px; margin: 8px 0; border-radius: 8px; background: var(--bg-input); }
+.stock-group-summary dt { color: var(--text-secondary); font-size: 12px; }
+.stock-group-summary dd { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.stock-group-option small { display: block; color: var(--text-muted); overflow-wrap: anywhere; }
 .ledger-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 18px; background: #1e2430; }
 .ledger-tabs button { padding: 7px 17px; border: 0; border-radius: 15px; color: var(--text-secondary); background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
 .ledger-tabs button.active { color: #fff; background: #394154; font-weight: 700; }
