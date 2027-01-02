@@ -714,6 +714,13 @@ h1, h2, h3, h4, h5, h6 {
 .range-control button:hover { color: #fff; }
 .range-control button.active { background: #7752f6; color: #fff; }
 .ledger-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border-color); }
+.stock-group-toolbar, .stock-group-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.stock-group-toolbar { justify-content: space-between; margin-bottom: 8px; }
+.stock-group-buttons .btn { white-space: normal; overflow-wrap: anywhere; }
+.stock-group-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 8px 16px; padding: 10px 12px; margin: 8px 0; border-radius: 8px; background: var(--bg-input); }
+.stock-group-summary dt { color: var(--text-secondary); font-size: 12px; }
+.stock-group-summary dd { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.stock-group-option small { display: block; color: var(--text-muted); overflow-wrap: anywhere; }
 .ledger-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 18px; background: #1e2430; }
 .ledger-tabs button { padding: 7px 17px; border: 0; border-radius: 15px; color: var(--text-secondary); background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
 .ledger-tabs button.active { color: #fff; background: #394154; font-weight: 700; }
@@ -899,6 +906,39 @@ body { background: var(--bg-main); }
 .portfolio-total-metrics dd, .portfolio-cost dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .portfolio-total-metrics dd { font-size: 20px; }
 .portfolio-total-metrics dd span { font-size: 13px; }
+.portfolio-total-metrics .asset-return-rate { font-size: clamp(24px, 2.6vw, 32px); }
+.scorecard-details { min-width: 0; border-top: 1px solid var(--border-color); padding-top: 10px; }
+.scorecard-details summary { color: var(--text-secondary); cursor: pointer; font-size: 12px; font-weight: 600; }
+.scorecard-ledger { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; margin-top: 10px; }
+.scorecard-ledger > div { min-width: 0; }
+.scorecard-ledger dt { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
+.scorecard-ledger dd { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.scorecard-currency { display: grid; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-color); }
+.scorecard-currency > strong { font-size: 12px; }
+.scorecard-currency dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr)); gap: 8px 12px; }
+.scorecard-currency dt { color: var(--text-secondary); font-size: 11px; }
+.scorecard-currency dd { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.scorecard-currency small { font-size: 11px; }
+.scorecard-cumulative { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 8px 10px; border-radius: 6px; background: var(--bg-input); }
+.scorecard-cumulative dd { font-size: 17px; }
+.portfolio-total-card .scorecard-ledger { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
+.portfolio-total-card .scorecard-cumulative { grid-column: auto; display: block; padding: 0; background: transparent; }
+.asset-scorecard-headline { display: grid; align-content: start; gap: 10px; border-top: 1px solid var(--border-color); padding-top: 10px; }
+.asset-scorecard-headline .asset-balance { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; }
+.asset-scorecard-headline .asset-balance dd { margin-top: 3px; }
+.asset-scorecard .asset-return-kpi { align-content: end; min-height: 74px; }
+.asset-scorecard-focus { padding: clamp(14px, 2vw, 22px); }
+.asset-scorecard-focus .asset-scorecard-headline { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+.asset-scorecard-focus .asset-return-kpi { align-content: start; min-height: 0; }
+.asset-scorecard-focus .scorecard-ledger { grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); }
+.asset-scorecard-focus .scorecard-cumulative { grid-column: auto; display: block; padding: 0; background: transparent; }
+@media (max-width: 520px) {
+  .portfolio-total-card .scorecard-ledger, .asset-scorecard-focus .scorecard-ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .portfolio-total-card .scorecard-cumulative, .asset-scorecard-focus .scorecard-cumulative { grid-column: 1 / -1; display: flex; padding: 8px 10px; background: var(--bg-input); }
+  .asset-scorecard .asset-return-kpi { min-height: 0; }
+  .asset-scorecard-focus .asset-scorecard-headline { grid-template-columns: 1fr 1fr; }
+  .asset-scorecard-focus .asset-balance { grid-template-columns: minmax(0, 1fr); }
+}
 .portfolio-cost { margin-block: 12px; padding: 12px; background: var(--bg-input); border-radius: 6px; }
 .allocation-summary > .portfolio-cost { grid-column: 1 / -1; margin-block: 0; }
 .portfolio-cost dd { font-size: 17px; }

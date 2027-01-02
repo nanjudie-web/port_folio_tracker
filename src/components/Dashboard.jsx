@@ -1,7 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
 import { 
-  TrendingUp, 
-  TrendingDown, 
   Award, 
   RefreshCw, 
   Database, 
@@ -19,7 +17,7 @@ import PortfolioOverview from './PortfolioOverview';
 import DashboardInsights from './DashboardInsights';
 import { useDividendEstimates } from '../utils/useDividendEstimates';
 import StockValuation, { StockMarketPrice } from './StockValuation';
-import { calculateFxBreakdown, heldReturnLabels, heldUsdScope, summarizeFxReturns } from '../utils/fxBreakdown';
+import { calculateFxBreakdown } from '../utils/fxBreakdown';
 import { calculateHoldingsPerformance } from '../utils/calculations';
 import { periodReturn } from '../utils/periodReturns';
 import { assetPortfolios, assetQuoteSymbols } from '../utils/assetPortfolios';
@@ -34,6 +32,7 @@ const emptyShares = standardShares.format(0);
 const ledgerFields = [
   ['symbol', 'Ticker'], ['shares', 'Shares'],
   ['avgCost', 'Avg Cost', true], ['price', 'Last Price', true], ['value', 'Market Value', true],
+  ['buyCost', 'ต้นทุนซื้อสะสม', true],
   ['oneDayPct', '1D Gain %'], ['unrealizedPct', 'Unr. Gain %'],
   ['oneDayGain', '1D Gain', true], ['unrealizedGain', 'Unr. Gain', true],
   ['totalGainPct', 'Total Return %'], ['allocation', 'Allocation %'],
@@ -108,6 +107,11 @@ export default function Dashboard({
   const [editingStockGroup, setEditingStockGroup] = useState(null);
   const [groupName, setGroupName] = useState('');
   const [groupSymbols, setGroupSymbols] = useState([]);
+  const groupBySymbol = useMemo(() => new Map(stockGroups.flatMap(group => group.symbols.map(symbol => [symbol, group]))), [stockGroups]);
+  const stockGroupConflict = groupSymbols.some(symbol => {
+    const group = groupBySymbol.get(symbol);
+    return group && group.id !== editingStockGroup;
+  });
   useEffect(() => {
     try { localStorage.setItem('portfolio_stock_groups_v1', JSON.stringify(stockGroups)); } catch { /* session-only */ }
   }, [stockGroups]);
@@ -119,11 +123,13 @@ export default function Dashboard({
   function saveStockGroup(event) {
     event.preventDefault();
     const name = groupName.trim();
-    if (!name || stockGroups.some(group => group.id !== editingStockGroup && group.name.toLowerCase() === name.toLowerCase())) return;
+    if (!name || stockGroupConflict || stockGroups.some(group => group.id !== editingStockGroup && group.name.toLowerCase() === name.toLowerCase())) return;
     const id = editingStockGroup || crypto.randomUUID();
-    setStockGroups(prev => [...prev.filter(group => group.id !== id).map(group => ({
-      ...group, symbols: group.symbols.filter(symbol => !groupSymbols.includes(symbol)),
-    })), { id, name, symbols: groupSymbols }]);
+    const nextGroup = { id, name, symbols: groupSymbols };
+    setStockGroups(prev => {
+      if (prev.some(group => group.id !== id && group.symbols.some(symbol => groupSymbols.includes(symbol)))) return prev;
+      return editingStockGroup ? prev.map(group => group.id === id ? nextGroup : group) : [...prev, nextGroup];
+    });
     setActiveStockGroup(id);
     setLedgerPage(1);
     setEditingStockGroup(null);
@@ -146,9 +152,7 @@ export default function Dashboard({
 
   const totalGain = currentValue - currentInvested;
   
-  const totalGainPct = currentInvested > 0 ? totalGain / currentInvested : null;
     
-  const isGainPositive = totalGain >= 0;
 
 
 
@@ -159,7 +163,7 @@ export default function Dashboard({
   const isFundCategory = category === 'กองทุน / ETF';
   const showStockValuation = category === 'หุ้น';
   const isStockOrFund = showStockValuation || isFundCategory;
-  const holdingsColumnCount = 9 + 2 * Number(showStockValuation) + Number(isStockOrFund);
+  const holdingsColumnCount = 9 + 3 * Number(showStockValuation) + Number(isStockOrFund);
   const editAllocationTarget = (symbol, label = symbol) => {
     const targetKey = `${isFundCategory ? 'fund' : 'stock'}:${symbol}`;
     const value = allocationTargets[targetKey] ?? '';
@@ -213,26 +217,6 @@ export default function Dashboard({
   const valuationIncomplete = fixedSheet && Boolean(latestSnap?.hasUnpricedHoldings);
   const yesterdaySnap = history.length > 1 ? history[history.length - 2] : null;
   
-  const { oneDGain, oneDGainPct, isOneDGainPositive } = useMemo(() => {
-    if (!latestSnap || !yesterdaySnap) {
-      return { oneDGain: 0, oneDGainPct: 0, isOneDGainPositive: true };
-    }
-    // Cash flow change today (deposits - withdrawals)
-    const todayNetCF = latestSnap.totalInvested - yesterdaySnap.totalInvested;
-    
-    // 1D Gain = Today Value - Net Cash Flow Today - Yesterday Value
-    const gainVal = latestSnap.totalValue - todayNetCF - yesterdaySnap.totalValue;
-    const denominator = yesterdaySnap.totalValue + (todayNetCF > 0 ? todayNetCF : 0);
-    const gainPct = denominator > 0 ? gainVal / denominator : 0;
-    
-    return {
-      oneDGain: gainVal,
-      oneDGainPct: gainPct,
-      isOneDGainPositive: gainVal >= 0
-    };
-  }, [latestSnap, yesterdaySnap]);
-
-  // 2. Calculate individual stock performance breakdown
   const currentPrices = useMemo(() => {
     const pricesObj = {};
     if (latestSnap) {
@@ -279,42 +263,9 @@ export default function Dashboard({
   const pricedHoldings = holdingsPerformance.filter(holding => holding.currentPrice > 0);
   const realizedGain = allHoldingsPerformance.reduce((total, holding) => total + holding.realizedGain + holding.dividends, 0);
   const pricedUnrealizedGain = pricedHoldings.reduce((total, holding) => total + holding.unrealizedGain, 0);
-  const hasValuation = pricedHoldings.length > 0 || currentCash > 0;
   const hasManualNav = pricedHoldings.some(holding => manualNav[holding.symbol]);
   const fxBreakdown = useMemo(() => calculateFxBreakdown(transactions, holdingsPerformance, marketQuotes ?? {}, latestSnap?.date),
     [transactions, holdingsPerformance, marketQuotes, latestSnap]);
-  const fxReturns = useMemo(() => summarizeFxReturns(fxBreakdown), [fxBreakdown]);
-
-  // Calculate portfolio-level Unrealized Gain / Loss
-  const { portfolioUnrealizedGain, portfolioUnrealizedGainPct, isUnrealizedGainPositive } = useMemo(() => {
-    const priced = holdingsPerformance.filter(holding => holding.currentPrice > 0);
-    const unrealized = priced.reduce((sum, h) => sum + h.unrealizedGain, 0);
-    const costBasis = priced.reduce((sum, h) => sum + h.costBasis, 0);
-    const missingAllPrices = holdingsPerformance.length > 0 && priced.length === 0;
-    return {
-      portfolioUnrealizedGain: missingAllPrices ? null : unrealized,
-      portfolioUnrealizedGainPct: costBasis > 0 ? unrealized / costBasis : null,
-      isUnrealizedGainPositive: unrealized >= 0
-    };
-  }, [holdingsPerformance]);
-
-  const isBtcCategory = category === assetPortfolios.btc.label;
-  const [priceOnlyLabel, withFxLabel] = isStockOrFund ? heldReturnLabels(category) : [
-    category === assetPortfolios.gold.label
-      ? 'กำไร/ขาดทุนจากราคาทองอย่างเดียว · ไม่รวมค่าเงิน (USD)'
-      : isBtcCategory ? 'กำไร/ขาดทุนจากราคา BTC อย่างเดียว · ไม่รวมค่าเงิน (USD)'
-        : 'กำไร/ขาดทุนจากราคาอย่างเดียว · ไม่รวมค่าเงิน (USD)',
-    category === assetPortfolios.gold.label
-      ? 'กำไร/ขาดทุนจากทองรวมค่าเงินแล้ว (THB)'
-      : isBtcCategory ? 'กำไร/ขาดทุน BTC ที่ยังถือ (THB)'
-        : 'กำไร/ขาดทุนรวมค่าเงินแล้ว (THB)',
-  ];
-  const fxCards = [
-    [priceOnlyLabel, fxReturns.priceReturn, isBtcCategory ? 'ต้นทุนในชีทบันทึกเป็นเงินบาท' : heldUsdScope],
-    [withFxLabel, isBtcCategory && !valuationIncomplete ? portfolioUnrealizedGainPct : fxReturns.returnWithFx,
-      isBtcCategory ? 'เทียบต้นทุน BTC ที่ยังถือในเงินบาท' : heldUsdScope],
-  ];
-
   // Handle clickable column header sorting
   const handleSort = (col) => {
     if (sortCol === col) {
@@ -345,6 +296,9 @@ export default function Dashboard({
       } else if (sortCol === 'AVG_COST') {
         valA = a.avgCost;
         valB = b.avgCost;
+      } else if (sortCol === 'BUY_COST') {
+        valA = a.buyCost;
+        valB = b.buyCost;
       } else if (sortCol === 'PRICE') {
         valA = a.currentPrice;
         valB = b.currentPrice;
@@ -363,6 +317,21 @@ export default function Dashboard({
     return sorted;
   }, [isFundCategory, holdingsPerformance, sortCol, sortAsc]);
 
+  const usesStockGroup = showStockValuation && Boolean(activeStockGroup);
+  const groupHoldings = useMemo(() => usesStockGroup ? sortedHoldings.filter(hold => {
+    const owner = groupBySymbol.get(hold.symbol);
+    return activeStockGroup === 'ungrouped' ? !owner : owner?.id === activeStockGroup;
+  }) : sortedHoldings, [usesStockGroup, sortedHoldings, groupBySymbol, activeStockGroup]);
+  const groupHasPrices = groupHoldings.every(hold => hold.currentPrice > 0);
+  const groupMarketValue = groupHasPrices ? groupHoldings.reduce((sum, hold) => sum + hold.currentValue, 0) : null;
+  const allocationBase = usesStockGroup ? groupMarketValue : currentValue;
+  const currentStockGroup = stockGroups.find(group => group.id === activeStockGroup);
+  const selectStockGroup = id => {
+    setActiveStockGroup(id);
+    setLedgerPage(1);
+    setEditingStockGroup(null);
+  };
+
   const filteredHoldings = useMemo(() => {
     const numericMatches = (value, query) => {
       const input = (query || '').trim().replace(/,/g, '');
@@ -378,14 +347,12 @@ export default function Dashboard({
       return String(value).toLowerCase().includes(input.toLowerCase());
     };
 
-    return sortedHoldings.filter(hold => {
-      const allocation = currentValue > 0 && hold.currentPrice > 0 ? (hold.currentValue / currentValue) * 100 : null;
-      const groupMatch = !showStockValuation || !activeStockGroup || (activeStockGroup === 'ungrouped'
-        ? !stockGroups.some(group => group.symbols.includes(hold.symbol))
-        : stockGroups.some(group => group.id === activeStockGroup && group.symbols.includes(hold.symbol)));
-      return groupMatch && (!ledgerFilters.symbol || hold.symbol.toLowerCase().includes(ledgerFilters.symbol.toLowerCase()))
+    return groupHoldings.filter(hold => {
+      const allocation = allocationBase > 0 && hold.currentPrice > 0 ? (hold.currentValue / allocationBase) * 100 : null;
+      return (!ledgerFilters.symbol || hold.symbol.toLowerCase().includes(ledgerFilters.symbol.toLowerCase()))
         && numericMatches(hold.sharesOwned, ledgerFilters.shares)
         && numericMatches(hold.avgCost, ledgerFilters.avgCost)
+        && (!showStockValuation || numericMatches(hold.buyCost, ledgerFilters.buyCost))
         && numericMatches(hold.currentPrice, ledgerFilters.price)
         && numericMatches(hold.currentValue, ledgerFilters.value)
         && numericMatches(hold.oneDGainPct * 100, ledgerFilters.oneDayPct)
@@ -395,7 +362,7 @@ export default function Dashboard({
         && numericMatches(hold.totalGainPct * 100, ledgerFilters.totalGainPct)
         && numericMatches(allocation, ledgerFilters.allocation);
     });
-  }, [sortedHoldings, ledgerFilters, currentValue, showStockValuation, activeStockGroup, stockGroups]);
+  }, [groupHoldings, ledgerFilters, allocationBase, showStockValuation]);
 
   const setLedgerFilter = (key, value) => {
     setLedgerPage(1);
@@ -517,84 +484,6 @@ export default function Dashboard({
       </div>
 
       {portfolioSummary}
-      <div className="metrics-grid dashboard-summary-metrics">
-      {!portfolioSummary && !valuationIncomplete && <>
-        {/* Net Portfolio Value */}
-        <div className="glass-card metric-card primary">
-          <span className="metric-label">Net Value</span>
-          <span className="metric-value">{formatCur(currentValue)}</span>
-          <div style={{ display: 'flex', gap: '10px', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-            <span>Cash: {formatCur(currentCash)}</span>
-          </div>
-        </div>
-
-      </>}
-        {fixedSheet && fxCards.map(([label, rate, scope]) => <article className="glass-card metric-card" key={label}>
-          <span className="metric-label">{label}</span>
-          <strong className={`metric-value ${rate > 0 ? 'change-up' : rate < 0 ? 'change-down' : ''}`}>{formatPct(rate)}</strong>
-          <small className="asset-return-note">{rate === null && !isBtcCategory ? 'ข้อมูลราคาและต้นทุน USD ยังไม่ครบ · ' : ''}{scope}</small>
-        </article>)}
-      {!portfolioSummary && !valuationIncomplete && <>
-        {/* 1D Gain / Loss */}
-        <div className={`glass-card metric-card ${isOneDGainPositive ? 'success' : 'loss'}`}>
-          <span className="metric-label">1D Gain / Loss</span>
-          <span className="metric-value" style={{ color: isOneDGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {hasManualNav ? '—' : formatCur(oneDGain)}
-          </span>
-          {!hasManualNav && <div className="metric-change" style={{ marginTop: '2px' }}>
-            <span className={isOneDGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
-              {isOneDGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {formatPct(oneDGainPct)}
-            </span>
-          </div>}
-        </div>
-
-        {/* Unrealized Gain / Loss */}
-        <div className={`glass-card metric-card ${isUnrealizedGainPositive ? 'success' : 'loss'}`}>
-          <span className="metric-label">Unrealized Gain / Loss</span>
-          <span className="metric-value" style={{ color: isUnrealizedGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {portfolioUnrealizedGain === null ? '—' : formatCur(portfolioUnrealizedGain)}
-          </span>
-          <div className="metric-change" style={{ marginTop: '2px' }}>
-            <span className={isUnrealizedGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
-              {isUnrealizedGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {portfolioUnrealizedGainPct === null ? '—' : formatPct(portfolioUnrealizedGainPct)}
-            </span>
-          </div>
-        </div>
-
-        {/* Total Gain / Loss */}
-        {!(fixedSheet && isStockOrFund) && <div className={`glass-card metric-card ${isGainPositive ? 'success' : 'loss'}`}>
-          <span className="metric-label">ผลตอบแทนเทียบเงินลงทุนสุทธิ</span>
-          <span className="metric-value" style={{ color: isGainPositive ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {formatPct(totalGainPct)}
-          </span>
-          <div className="metric-change" style={{ marginTop: '2px' }}>
-            <span className={isGainPositive ? "change-up" : "change-down"} style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '13px' }}>
-              {isGainPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />} 
-              {formatCur(totalGain)}
-            </span>
-          </div>
-        </div>}
-
-        {/* Time-Weighted Return */}
-        <div className="glass-card metric-card accent">
-          <span className="metric-label">TWR Return</span>
-          <span className="metric-value" style={{ color: twr >= 0 ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {formatPct(twr)}
-          </span>
-        </div>
-
-        {/* Money-Weighted Return */}
-        <div className="glass-card metric-card benchmark">
-          <span className="metric-label">MWR Return</span>
-          <span className="metric-value" style={{ color: mwr >= 0 ? 'var(--color-success)' : 'var(--color-error)' }}>
-            {formatPct(mwr)}
-          </span>
-        </div>
-      </>}
-      </div>
-
       {assetSummary}
 
       {fixedSheet && <PortfolioOverview masked={masked} portfolio={portfolioData} formatMoney={formatCur} formatFunding={formatFunding} lastSynced={lastSynced}
@@ -606,26 +495,6 @@ export default function Dashboard({
       {portfolioSummary && <DashboardInsights transactions={transactions} holdings={allHoldingsPerformance}
         fxRows={fxBreakdown} quotes={marketQuotes} manualNav={manualNav} asOf={latestSnap?.date}
         formatMoney={formatCur} netGain={!valuationIncomplete ? totalGain : null} masked={masked} dividendEstimate={dividendEstimate} />}
-
-      {fixedSheet && !portfolioSummary && !isStockOrFund && <div className="allocation-summary portfolio-overview-metrics">
-        <div className="glass-card metric-card">
-          <span className="metric-label">{valuationIncomplete ? 'มูลค่ารวมที่ประเมินได้' : 'มูลค่าพอร์ตรวม'}</span>
-          <span className="metric-value">{hasValuation || !valuationIncomplete ? formatCur(currentValue) : '—'}</span>
-          <span>รวมเงินสด {formatCur(currentCash)}{valuationIncomplete && ` · ขาดราคา ${holdingsPerformance.length - pricedHoldings.length} สินทรัพย์`}</span>
-        </div>
-        <div className="glass-card metric-card">
-          <span className="metric-label">กำไร/ขาดทุนเทียบเงินลงทุนสุทธิ</span>
-          <span className={`metric-value ${isGainPositive ? 'change-up' : 'change-down'}`}>{valuationIncomplete ? '—' : formatCur(totalGain)}</span>
-        </div>
-        <div className="glass-card metric-card overview-fx-only">
-          <span className="metric-label" title="ผลจากอัตราแลกเปลี่ยนของหุ้นและ ETF สกุล USD ที่ยังถือ">ผลจากค่าเงินของที่ยังถือ</span>
-          <span className={`metric-value ${fxReturns.fxGain > 0 ? 'change-up' : fxReturns.fxGain < 0 ? 'change-down' : ''}`}>
-            {fxReturns.fxGain === null ? '—' : formatCur(fxReturns.fxGain)}
-          </span>
-          {fxReturns.fxReturn !== null && <span className="metric-change" title="เทียบกับต้นทุนบาทของสินทรัพย์ชุดเดียวกัน">{formatPct(fxReturns.fxReturn)}</span>}
-        </div>
-      </div>}
-
 
       {/* Google Sheets Sync Integration Manager */}
       <div className="glass-card" style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -865,33 +734,46 @@ export default function Dashboard({
         {/* Left: Holdings Table with clickable Sorting headers */}
         <div className="glass-card" style={{ display: 'flex', flexDirection: 'column' }}>
           {showStockValuation && <section style={{ marginBottom: 16 }}>
-            <div className="gmail-import-controls">
-              <select className="select-field" value={activeStockGroup} aria-label="เลือกพอร์ตหุ้น" onChange={event => { setActiveStockGroup(event.target.value); setLedgerPage(1); }}>
-                <option value="">หุ้นทั้งหมด ({holdingsPerformance.length})</option>
-                {stockGroups.map(group => <option key={group.id} value={group.id}>{group.name} ({holdingsPerformance.filter(hold => group.symbols.includes(hold.symbol)).length})</option>)}
-                <option value="ungrouped">ยังไม่จัดกลุ่ม</option>
-              </select>
+            <div className="stock-group-toolbar">
+              <div className="stock-group-buttons" role="group" aria-label="เลือกพอร์ตหุ้น">
+                <button type="button" className={`btn ${activeStockGroup === '' ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={activeStockGroup === ''} onClick={() => selectStockGroup('')}>หุ้นทั้งหมด ({holdingsPerformance.length})</button>
+                {stockGroups.map(group => <button type="button" key={group.id}
+                  className={`btn ${activeStockGroup === group.id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={activeStockGroup === group.id}
+                  onClick={() => selectStockGroup(group.id)}>{group.name} ({holdingsPerformance.filter(hold => groupBySymbol.get(hold.symbol)?.id === group.id).length})</button>)}
+                <button type="button" className={`btn ${activeStockGroup === 'ungrouped' ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={activeStockGroup === 'ungrouped'} onClick={() => selectStockGroup('ungrouped')}>ยังไม่จัดกลุ่ม</button>
+              </div>
+              <div className="stock-group-buttons">
               <button type="button" className="btn btn-secondary" onClick={() => openStockGroup()}>+ สร้างพอร์ต</button>
-              {stockGroups.some(group => group.id === activeStockGroup) && <>
-                <button type="button" className="btn btn-secondary" onClick={() => openStockGroup(stockGroups.find(group => group.id === activeStockGroup))}>แก้ไข</button>
-                <button type="button" className="btn btn-secondary" onClick={() => { if (window.confirm('ลบกลุ่มนี้? ไม่ได้ลบรายการซื้อขาย')) { setStockGroups(prev => prev.filter(group => group.id !== activeStockGroup)); setActiveStockGroup(''); setLedgerPage(1); } }}>ลบกลุ่ม</button>
+              {currentStockGroup && <>
+                <button type="button" className="btn btn-secondary" onClick={() => openStockGroup(currentStockGroup)}>แก้ไข</button>
+                <button type="button" className="btn btn-secondary" onClick={() => { if (window.confirm('ลบกลุ่มนี้และคืนหุ้นไปยังรายการที่ยังไม่จัดกลุ่ม?')) { setStockGroups(prev => prev.filter(group => group.id !== activeStockGroup)); selectStockGroup(''); } }}>ลบกลุ่ม</button>
               </>}
+              </div>
             </div>
             {editingStockGroup !== null && <form onSubmit={saveStockGroup} style={{ padding: 12, marginTop: 12, border: '1px solid var(--border-color)', borderRadius: 8 }}>
               <label>ชื่อพอร์ต <input className="input-field" required maxLength={60} value={groupName} onChange={event => setGroupName(event.target.value)} placeholder="เช่น หุ้นเติบโต" /></label>
-              <p className="asset-return-note">เลือกหุ้นที่มีอยู่จริง หุ้นหนึ่งตัวอยู่ได้หนึ่งกลุ่ม การเลือกหุ้นจากกลุ่มเดิมจะย้ายหุ้นไปยังกลุ่มนี้เท่านั้น</p>
+              <p className="asset-return-note">หุ้นอยู่ได้กลุ่มเดียว หากต้องการย้าย ให้เอาออกจากกลุ่มเดิมก่อน</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px,1fr))', gap: 8, margin: '12px 0' }}>
-                {holdingsPerformance.map(hold => <label key={hold.symbol}><input type="checkbox" checked={groupSymbols.includes(hold.symbol)} onChange={event => setGroupSymbols(prev => event.target.checked ? [...prev, hold.symbol] : prev.filter(symbol => symbol !== hold.symbol))} /> {hold.symbol}</label>)}
+                {holdingsPerformance.map(hold => {
+                  const owner = groupBySymbol.get(hold.symbol);
+                  const locked = Boolean(owner && owner.id !== editingStockGroup);
+                  return <label className="stock-group-option" key={hold.symbol}>
+                    <input type="checkbox" disabled={locked} checked={groupSymbols.includes(hold.symbol)} onChange={event => setGroupSymbols(prev => event.target.checked ? [...prev, hold.symbol] : prev.filter(symbol => symbol !== hold.symbol))} /> {hold.symbol}
+                    {locked && <small>อยู่ใน {owner.name}</small>}
+                  </label>;
+                })}
               </div>
               {stockGroups.some(group => group.id !== editingStockGroup && group.name.toLowerCase() === groupName.trim().toLowerCase()) && <p role="alert">ชื่อพอร์ตซ้ำ</p>}
-              <div className="gmail-import-controls"><button type="submit" className="btn btn-primary" disabled={!groupName.trim() || stockGroups.some(group => group.id !== editingStockGroup && group.name.toLowerCase() === groupName.trim().toLowerCase())}>บันทึก ({groupSymbols.length})</button><button type="button" className="btn btn-secondary" onClick={() => setEditingStockGroup(null)}>ยกเลิก</button></div>
+              {stockGroupConflict && <p role="alert">หุ้นที่เลือกบางตัวอยู่ในกลุ่มอื่นแล้ว</p>}
+              <div className="gmail-import-controls"><button type="submit" className="btn btn-primary" disabled={!groupName.trim() || stockGroupConflict || stockGroups.some(group => group.id !== editingStockGroup && group.name.toLowerCase() === groupName.trim().toLowerCase())}>บันทึก ({groupSymbols.length})</button><button type="button" className="btn btn-secondary" onClick={() => setEditingStockGroup(null)}>ยกเลิก</button></div>
             </form>}
-            {activeStockGroup && <div className="gmail-import-controls" style={{ marginTop: 10 }}>
-              <span>จำนวนหุ้น {filteredHoldings.length} ตัว</span>
-              <span>มูลค่าที่ถือ {filteredHoldings.every(hold => hold.currentPrice > 0) ? formatCur(filteredHoldings.reduce((sum, hold) => sum + hold.currentValue, 0)) : '—'}</span>
-              <span>กำไร/ขาดทุนที่ยังไม่รับรู้ {filteredHoldings.every(hold => hold.currentPrice > 0) ? formatCur(filteredHoldings.reduce((sum, hold) => sum + hold.unrealizedGain, 0)) : '—'}</span>
-            </div>}
-            <p className="asset-return-note">จัดกลุ่มเพื่อกรองตารางหุ้น · ไม่เปลี่ยนการถือครองจริง · บันทึกในเบราว์เซอร์นี้</p>
+            {usesStockGroup && <dl className="stock-group-summary">
+              <div><dt>จำนวนหุ้น</dt><dd>{groupHoldings.length} ตัว</dd></div>
+              <div><dt title="ยอดซื้อสะสมของหุ้นที่ยังอยู่ในกลุ่ม รวมต้นทุนของหน่วยที่ขายบางส่วนแล้ว">ต้นทุนซื้อสะสม</dt><dd>{formatCur(groupHoldings.reduce((sum, hold) => sum + hold.buyCost, 0))}</dd></div>
+              <div><dt>มูลค่าที่ถือ</dt><dd>{groupHasPrices ? formatCur(groupMarketValue) : '—'}</dd></div>
+              <div><dt>กำไร/ขาดทุนที่ยังไม่รับรู้</dt><dd>{groupHasPrices ? formatCur(groupHoldings.reduce((sum, hold) => sum + hold.unrealizedGain, 0)) : '—'}</dd></div>
+            </dl>}
+            <p className="asset-return-note">บันทึกในเบราว์เซอร์นี้{usesStockGroup && ' · Allocation % เทียบมูลค่าหุ้นทั้งหมดในกลุ่มนี้'}</p>
           </section>}
           <div className="ledger-toolbar">
             <div className="ledger-tabs" role="tablist" aria-label="Holdings view">
@@ -911,7 +793,7 @@ export default function Dashboard({
               </div>
               <p>Numbers accept an exact value, <code>&gt;10</code>, <code>&lt;0</code>, or a range such as <code>5-20</code>. Percentage fields use percent values.</p>
               <div className="ledger-filter-grid">
-                {ledgerFields.map(([key, label, money]) => (
+                {ledgerFields.filter(([key]) => key !== 'buyCost' || showStockValuation).map(([key, label, money]) => (
                   <label key={key}>{key === 'avgCost' ? unitCostLabel : label}<input type={masked && money ? 'password' : 'text'} autoComplete="off"
                     value={ledgerFilters[key] || ''} onChange={event => setLedgerFilter(key, event.target.value)}
                     placeholder={key === 'symbol' ? 'Search ticker' : 'e.g. >0'} /></label>
@@ -932,6 +814,7 @@ export default function Dashboard({
                   </th>
                   <th onClick={() => handleSort('SHARES')} style={{ cursor: 'pointer' }}>Shares</th>
                   <th onClick={() => handleSort('AVG_COST')} style={{ cursor: 'pointer' }}>{unitCostLabel}</th>
+                  {showStockValuation && <th scope="col" onClick={() => handleSort('BUY_COST')} style={{ cursor: 'pointer' }}>ต้นทุนซื้อสะสม</th>}
                   <th onClick={() => handleSort('PRICE')} style={{ cursor: 'pointer' }}>Last Price</th>
                   <th 
                     onClick={() => handleSort('VALUE')} 
@@ -958,7 +841,7 @@ export default function Dashboard({
                     Total Gain {sortCol === 'TOTAL_GAIN' && (sortAsc ? '▲' : '▼')}
                   </th>
                   {showStockValuation && <th scope="col">Fair Value</th>}
-                  <th scope="col">{isStockOrFund ? 'Allocation %' : 'Alloc'}</th>
+                  <th scope="col">{usesStockGroup ? 'Allocation % ในกลุ่ม' : isStockOrFund ? 'Allocation %' : 'Alloc'}</th>
                   {isStockOrFund && <th scope="col">Target Allocation</th>}
                 </tr>
               </thead>
@@ -969,7 +852,7 @@ export default function Dashboard({
                     const hasPrice = hold.currentPrice > 0;
                     const marketQuote = manualNav[hold.symbol] ? null : marketQuotes?.[hold.symbol];
                     const fundNavDate = marketQuote?.latestNavDate;
-                    const alloc = hasPrice && currentValue > 0 ? hold.currentValue / currentValue : null;
+                    const alloc = hasPrice && allocationBase > 0 ? hold.currentValue / allocationBase : null;
                     const shares = assetQuoteSymbols.has(hold.symbol) ? fractionalShares : standardShares;
                     return (
                       <tr key={hold.symbol}>
@@ -980,6 +863,7 @@ export default function Dashboard({
                         </td>
                         <td>{shares.format(hold.sharesOwned)}</td>
                         <td>{formatCur(hold.avgCost, isFundCategory ? preciseMoney : currencyFormatter)}</td>
+                        {showStockValuation && <td>{formatCur(hold.buyCost)}</td>}
                         <td>{masked ? '••••••' : hold.currentPrice > 0 ? new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 4 }).format(hold.currentPrice * thbScale) : '—'}
                           {hasPrice && fundNavDate && <small className="nav-price-hint">
                             {marketQuote.navSource ?? 'WealthX'} NAV · {fundNavDate}
@@ -1032,12 +916,13 @@ export default function Dashboard({
                     </td>
                   </tr>
                 )}
-                {currentCash > 0 && (
+                {currentCash > 0 && !usesStockGroup && (
                   <tr>
                     {showStockValuation && <td>—</td>}
                     <td style={{ fontWeight: '700', color: 'var(--text-secondary)' }}>Cash ({currency})</td>
                     <td>-</td>
                     <td>-</td>
+                    {showStockValuation && <td>—</td>}
                     <td>{formatCur(1)}</td>
                     <td style={{ fontWeight: '600' }}>{formatCur(currentCash)}</td>
                     <td>-</td>

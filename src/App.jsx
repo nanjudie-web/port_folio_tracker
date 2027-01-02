@@ -163,18 +163,20 @@ export default function App() {
   const assetTransactions = useMemo(() => Object.fromEntries(assetKeys.map(asset => [
     asset, (assetSnapshot?.[asset].trades ?? []).map(trade => toAssetTransaction(asset, trade, fxByDate)).filter(Boolean),
   ])), [assetSnapshot, fxByDate]);
+  const allTransactions = useMemo(() => [...allDotTransactions, ...assetKeys.flatMap(asset => assetTransactions[asset])], [allDotTransactions, assetTransactions]);
   const transactions = useMemo(() => {
     if (activeTab === 'transactions') return allDotTransactions;
     if (selectedAsset) return assetTransactions[selectedAsset];
-    if (category === 'ทั้งหมด') return [...allDotTransactions, ...assetKeys.flatMap(asset => assetTransactions[asset])];
+    if (category === 'ทั้งหมด') return allTransactions;
     return allDotTransactions.filter(trade => assetInCategory(trade.assetClass, category));
-  }, [activeTab, allDotTransactions, assetTransactions, category, selectedAsset]);
+  }, [activeTab, allDotTransactions, allTransactions, assetTransactions, category, selectedAsset]);
 
   // 4. Identify and fetch custom symbols from transactions
+  const quoteTransactions = activeTab === 'dashboard' ? allTransactions : transactions;
   const uniqueSymbols = useMemo(() => {
-    return [...new Set(transactions.map(t => t.symbol).filter(s => s && s !== '-' && s !== ''))];
-  }, [transactions]);
-  const fundSymbols = useMemo(() => new Set(transactions.filter(trade => trade.assetClass === 'กองทุน').map(trade => trade.symbol)), [transactions]);
+    return [...new Set(quoteTransactions.map(t => t.symbol).filter(s => s && s !== '-'))];
+  }, [quoteTransactions]);
+  const fundSymbols = useMemo(() => new Set(quoteTransactions.filter(trade => trade.assetClass === 'กองทุน').map(trade => trade.symbol)), [quoteTransactions]);
 
   const requiredQuoteSymbols = useMemo(() => [...new Set([
     'THB=X', ...benchmarksList.map(benchmark => benchmark.symbol), ...uniqueSymbols,
@@ -314,6 +316,20 @@ export default function App() {
     }));
   }, [activeTab, category, transactionsByGroup]);
   const portfolioTotals = summarizeHoldings(Object.values(holdingsByGroup).flat());
+  const fxRowsByGroup = useMemo(() => activeTab === 'dashboard' ? Object.fromEntries(
+    Object.entries(holdingsByGroup).map(([id, holdings]) => [id, calculateFxBreakdown(
+      transactionsByGroup[id], holdings.filter(holding => holding.sharesOwned > 0), customAssets, latestValuationDate,
+    )]),
+  ) : {}, [activeTab, holdingsByGroup, transactionsByGroup, customAssets, latestValuationDate]);
+  const totalFxReturns = summarizeFxReturns(Object.values(fxRowsByGroup).flat());
+  const activeGroup = Object.keys(portfolioGroups).find(id => portfolioGroups[id].label === category);
+  const fullDashboardCash = useMemo(() => activeTab === 'dashboard' && activeGroup
+    ? calculateDailyPortfolio(allTransactions, {}, []).currentCash : null, [activeTab, activeGroup, allTransactions]);
+  const scopedAllocationBase = useMemo(() => {
+    if (fullDashboardCash === null || !snapshot || !assetSnapshot) return null;
+    const allHoldings = summarizeHoldings(calculateHoldingsPerformance(allTransactions, latestPrices ?? {}));
+    return allHoldings.missingPrices === 0 ? allHoldings.currentValue + fullDashboardCash : null;
+  }, [allTransactions, assetSnapshot, fullDashboardCash, latestPrices, snapshot]);
   const groupValuations = Object.fromEntries(Object.entries(holdingsByGroup).map(([id, holdings]) => {
     const isAlternative = assetKeys.includes(id);
     const incomplete = isAlternative && (assetsWithMissingAmounts.includes(id) || Boolean(assetSnapshot?.[id].skipped));
@@ -325,11 +341,7 @@ export default function App() {
       label: portfolioGroups[id].label,
       available: isAlternative ? Boolean(assetSnapshot) : Boolean(snapshot),
       incomplete,
-      ...(id === 'stocks' && category === 'ทั้งหมด' && activeTab === 'dashboard' ? {
-        heldReturn: summarizeFxReturns(calculateFxBreakdown(
-          transactionsByGroup[id], holdings.filter(holding => holding.sharesOwned > 0), customAssets, latestValuationDate,
-        )).returnWithFx,
-      } : {}),
+      fxReturns: summarizeFxReturns(fxRowsByGroup[id] ?? []),
       ...(id === 'gold' ? {
         ...goldSpotComparison(assetSnapshot?.gold.trades ?? [], goldQuote?.latestPrice || null),
         spotSource: goldQuote?.spotSource,
@@ -558,13 +570,14 @@ export default function App() {
             ) : undefined}
             portfolioSummary={category === 'ทั้งหมด' && (
               <PortfolioReturnSummary totals={portfolioTotals} portfolio={portfolioData} masked={masked}
-                valuations={groupValuations} currency={currency} thbRate={thbRate}
+                valuations={groupValuations} currency={currency} thbRate={thbRate} fxReturns={totalFxReturns}
                 onSelectAsset={id => setCategory(portfolioGroups[id].label)}
                 hasMissingTrades={missingBuyAmounts > 0} />
             )}
             portfolioPlanner={category === 'ทั้งหมด' && <PortfolioPlanner valuations={groupValuations} masked={masked} />}
-            assetSummary={selectedAsset && <AssetReturnCards valuations={{ [selectedAsset]: groupValuations[selectedAsset] }}
-              masked={masked} showGoldQuote={selectedAsset === 'gold'} />}
+            assetSummary={activeGroup && <AssetReturnCards valuations={{ [activeGroup]: groupValuations[activeGroup] }}
+              masked={masked} currency={currency} thbRate={thbRate} allocationBase={scopedAllocationBase}
+              showGoldQuote={activeGroup === 'gold'} />}
           />
           {selectedAsset && <AssetPortfolio asset={selectedAsset} portfolio={assetSnapshot[selectedAsset]}
             transactions={assetTransactions[selectedAsset]} masked={masked} />}
